@@ -46,3 +46,30 @@ async def get_reminders(
         ) for r in reminders
     ]
 
+@router.post("", response_model=ReminderResponse)
+async def create_reminder(
+    payload: ReminderCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    remind_at_raw = payload.remind_at.strip()
+    target_dt = None
+
+    # 1. ISO format tekshiruvi (masalan: 2026-11-24T18:00)
+    try:
+        parsed_iso = datetime.fromisoformat(remind_at_raw)
+        if parsed_iso.tzinfo is None:
+            parsed_iso = parsed_iso.replace(tzinfo=TASHKENT_TZ)
+        target_dt = to_utc(parsed_iso)
+    except Exception:
+        # 2. Matnli parsing (masalan: '15 daqiqa', 'ertaga 09:00')
+        parsed_text = parse_time_input(remind_at_raw)
+        if parsed_text:
+            target_dt = to_utc(parsed_text)
+
+    if not target_dt:
+        raise HTTPException(
+            status_code=400,
+            detail="Vaqt formati noto'g'ri. Masalan: '2026-11-24T18:00' yoki 'ertaga 09:00'."
+        )
+
