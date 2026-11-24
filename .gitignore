@@ -221,6 +221,8 @@ __marimo__/
 .env
 .secret_key
 *.db
-bot.db
 .venv/
+node_modules/
+webapp/node_modules/
+!webapp/dist/
 
