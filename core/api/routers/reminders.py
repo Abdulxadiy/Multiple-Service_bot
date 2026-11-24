@@ -128,3 +128,35 @@ async def update_reminder_status(
         status=r.status
     )
 
+@router.post("/{rem_id}/snooze", response_model=ReminderResponse)
+async def snooze_reminder(
+    rem_id: int,
+    payload: ReminderSnoozeRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Reminder).where(Reminder.id == rem_id, Reminder.user_id == user.telegram_id)
+    )
+    r = res.scalar_one_or_none()
+    if not r:
+        raise HTTPException(status_code=404, detail="Eslatma topilmadi")
+
+    new_time = datetime.now(timezone.utc) + timedelta(minutes=payload.minutes)
+    r.remind_at = new_time
+    r.status = "pending"
+    r.completed_at = None
+
+    await session.commit()
+    await session.refresh(r)
+
+    return ReminderResponse(
+        id=r.id,
+        text=r.text,
+        media_type=r.media_type,
+        remind_at=r.remind_at.isoformat(),
+        remind_at_formatted=format_uzbek_datetime(r.remind_at),
+        repeat_type=r.repeat_type,
+        status=r.status
+    )
+
