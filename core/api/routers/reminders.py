@@ -73,3 +73,25 @@ async def create_reminder(
             detail="Vaqt formati noto'g'ri. Masalan: '2026-11-24T18:00' yoki 'ertaga 09:00'."
         )
 
+    reminder = Reminder(
+        user_id=user.telegram_id,
+        text=payload.text.strip(),
+        media_type="text",
+        remind_at=target_dt,
+        repeat_type=payload.repeat_type,
+        status="pending"
+    )
+    session.add(reminder)
+    await session.commit()
+    await session.refresh(reminder)
+
+    return ReminderResponse(
+        id=reminder.id,
+        text=reminder.text,
+        media_type=reminder.media_type,
+        remind_at=reminder.remind_at.isoformat(),
+        remind_at_formatted=format_uzbek_datetime(reminder.remind_at),
+        repeat_type=reminder.repeat_type,
+        status=reminder.status
+    )
+
