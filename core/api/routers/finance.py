@@ -318,3 +318,73 @@ async def create_transaction(
         created_at_formatted=format_tx_datetime(tx.created_at)
     )
 
+@router.put("/transactions/{tx_id}", response_model=TransactionResponse)
+async def update_transaction(
+    tx_id: int,
+    payload: TransactionUpdateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Transaction).where(Transaction.id == tx_id, Transaction.user_id == user.telegram_id)
+    )
+    tx = res.scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Tranzaksiya topilmadi")
+
+    # Oldingi hamyon
+    w_res = await session.execute(select(Wallet).where(Wallet.id == tx.wallet_id))
+    old_wallet = w_res.scalar_one_or_none()
+
+    target_wallet_id = payload.wallet_id if payload.wallet_id is not None else tx.wallet_id
+    new_amount = payload.amount if payload.amount is not None else tx.amount
+
+    # 1. Oldingi hamyondan eski summani bekor qilamiz
+    if old_wallet:
+        if tx.type == "income":
+            old_wallet.balance -= tx.amount
+        else:
+            old_wallet.balance += tx.amount
+
+    # 2. Yangi hamyonni aniqlaymiz
+    if target_wallet_id != tx.wallet_id:
+        w_new_res = await session.execute(
+            select(Wallet).where(Wallet.id == target_wallet_id, Wallet.user_id == user.telegram_id)
+        )
+        new_wallet = w_new_res.scalar_one_or_none()
+        if not new_wallet:
+            raise HTTPException(status_code=400, detail="Tanlangan yangi hamyon topilmadi")
+    else:
+        new_wallet = old_wallet
+
+    # 3. Yangi hamyon balansiga yangi summani hisoblaymiz
+    if new_wallet:
+        if tx.type == "income":
+            new_wallet.balance += new_amount
+        else:
+            new_wallet.balance -= new_amount
+
+    tx.wallet_id = target_wallet_id
+    tx.amount = new_amount
+
+    if payload.category is not None:
+        tx.category = payload.category.strip()
+    if payload.note is not None:
+        tx.note = payload.note.strip()
+
+    await session.commit()
+    await session.refresh(tx)
+
+    w_name = new_wallet.name if new_wallet else "Hamyon"
+    return TransactionResponse(
+        id=tx.id,
+        wallet_id=tx.wallet_id,
+        wallet_name=w_name,
+        type=tx.type,
+        amount=tx.amount,
+        category=tx.category,
+        note=tx.note,
+        created_at=tx.created_at.isoformat(),
+        created_at_formatted=format_tx_datetime(tx.created_at)
+    )
+
