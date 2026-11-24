@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     MINI_APP_URL: str = ""
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8080
+    API_CORS_ORIGINS: str = "*"
 
     model_config = SettingsConfigDict(
         env_file=f"{BASE_DIR}/.env",
