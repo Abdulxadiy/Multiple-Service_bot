@@ -11,3 +11,4 @@ python-dotenv>=1.0.1
 SpeechRecognition>=3.14.0
 groq>=0.15.0
 fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
