@@ -136,3 +136,10 @@ class ReminderCreateRequest(BaseModel):
     remind_at: str  # ISO string yoki 'YYYY-MM-DD HH:MM'
     repeat_type: str = "none"  # 'none', 'daily', 'weekly', 'monthly'
 
+class ReminderStatusUpdateRequest(BaseModel):
+    status: str = Field(..., pattern="^(pending|completed)$")
+
+class ReminderSnoozeRequest(BaseModel):
+    minutes: int = Field(..., gt=0)
+
+# --- Currency ---
