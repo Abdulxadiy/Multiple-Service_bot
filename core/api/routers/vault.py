@@ -93,3 +93,32 @@ async def verify_pin(
     _vault_sessions[token] = {"user_id": user.telegram_id, "expires_at": time.time() + 1800}
     return {"success": True, "vault_token": token, "has_pin": True}
 
+@router.post("/set-pin")
+async def set_pin(
+    payload: PINSetRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    if user.pin_hash:
+        if not payload.current_pin:
+            raise HTTPException(status_code=400, detail="Joriy PIN-kodni kiritish shart.")
+        if not verify_secret(payload.current_pin, user.pin_hash):
+            raise HTTPException(status_code=400, detail="Joriy PIN-kod noto'g'ri!")
+
+    user.pin_hash = hash_secret(payload.pin)
+    if not user.recovery_code_hash:
+        rec_code = generate_recovery_code()
+        user.recovery_code_hash = hash_secret(rec_code)
+    else:
+        rec_code = None
+
+    await session.commit()
+    token = secrets.token_hex(24)
+    _vault_sessions[token] = {"user_id": user.telegram_id, "expires_at": time.time() + 1800}
+    return {
+        "success": True,
+        "vault_token": token,
+        "recovery_code": rec_code,
+        "message": "PIN-kod muvaffaqiyatli saqlandi."
+    }
+
