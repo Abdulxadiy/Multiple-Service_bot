@@ -266,3 +266,39 @@ async def get_account_password(
         "password": decrypted
     }
 
+@router.post("/accounts", response_model=VaultAccountSummaryResponse)
+async def create_account(
+    payload: VaultAccountCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    # Kategoriya egasi ekanligini tekshirish
+    cat_res = await session.execute(
+        select(Category).where(Category.id == payload.category_id, Category.user_id == user.telegram_id)
+    )
+    cat = cat_res.scalar_one_or_none()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Tanlangan kategoriya topilmadi")
+
+    encrypted_pwd = encrypt_password(payload.password)
+    acc = Account(
+        category_id=payload.category_id,
+        user_id=user.telegram_id,
+        title=payload.title.strip(),
+        login=payload.login.strip() if payload.login else None,
+        encrypted_password=encrypted_pwd,
+        note=payload.note.strip() if payload.note else None
+    )
+    session.add(acc)
+    await session.commit()
+    await session.refresh(acc)
+
+    return VaultAccountSummaryResponse(
+        id=acc.id,
+        category_id=acc.category_id,
+        title=acc.title,
+        login=acc.login,
+        note=acc.note,
+        updated_at=acc.updated_at.strftime("%Y-%m-%d %H:%M") if acc.updated_at else ""
+    )
+
