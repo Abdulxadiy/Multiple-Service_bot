@@ -67,3 +67,29 @@ def verify_vault_session(user_id: int, token: Optional[str]) -> bool:
         return False
     return True
 
+@router.post("/verify-pin")
+async def verify_pin(
+    payload: PINVerifyRequest,
+    user: User = Depends(get_current_user)
+):
+    if not user.pin_hash:
+        # PIN o'rnatilmagan bo'lsa darhol ruxsat
+        token = secrets.token_hex(24)
+        _vault_sessions[token] = {"user_id": user.telegram_id, "expires_at": time.time() + 1800}
+        return {"success": True, "vault_token": token, "has_pin": False}
+
+    check_pin_lockout(user.telegram_id)
+
+    if not verify_secret(payload.pin, user.pin_hash):
+        record_pin_failure(user.telegram_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="PIN-kod noto'g'ri kiritildi!"
+        )
+
+    reset_pin_failure(user.telegram_id)
+    token = secrets.token_hex(24)
+    # 30 daqiqalik faol seyf sessiyasi
+    _vault_sessions[token] = {"user_id": user.telegram_id, "expires_at": time.time() + 1800}
+    return {"success": True, "vault_token": token, "has_pin": True}
+
