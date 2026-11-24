@@ -33,3 +33,12 @@ class WalletUpdateRequest(BaseModel):
     name: Optional[str] = None
     balance: Optional[int] = None
 
+class CategoryResponse(BaseModel):
+    id: int
+    type: str  # 'income' | 'expense'
+    name: str
+
+class CategoryCreateRequest(BaseModel):
+    type: str  # 'income' | 'expense'
+    name: str
+
