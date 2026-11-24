@@ -16,6 +16,7 @@ from services.finance_service.router import finance_router
 from services.currency_service.router import currency_service_router
 from core.tasks.cleaner import auto_delete_worker
 from core.tasks.reminder_worker import reminder_worker
+from core.tasks.keep_alive import keep_alive_worker
 
 # Loglarni sozlash
 logging.basicConfig(
@@ -78,6 +79,7 @@ async def main():
     # 6. Fondagi xizmatlarni ishga tushirish
     cleaner_task = asyncio.create_task(auto_delete_worker(bot))
     reminder_task = asyncio.create_task(reminder_worker(bot))
+    keep_alive_task = asyncio.create_task(keep_alive_worker())
 
     # 7. FastAPI REST API serverini ishga tushirish (Mini App uchun)
     import uvicorn
@@ -93,6 +95,10 @@ async def main():
     server = uvicorn.Server(server_config)
     api_task = asyncio.create_task(server.serve())
     logger.info(f"Mini App API serveri ishga tushdi: http://{settings.API_HOST}:{settings.API_PORT}")
+    if settings.MINI_APP_URL:
+        logger.info(f"📱 Telegram Mini App faol URL: {settings.MINI_APP_URL}")
+    else:
+        logger.info("ℹ️ MINI_APP_URL belgilanmagan (lokal rejim)")
 
     logger.info("Multiple-Service Bot tayyor va polling rejimida ishga tushmoqda...")
 
@@ -104,6 +110,7 @@ async def main():
         api_task.cancel()
         cleaner_task.cancel()
         reminder_task.cancel()
+        keep_alive_task.cancel()
         await bot.session.close()
         await engine.dispose()
         logger.info("Bot to'xtatildi.")

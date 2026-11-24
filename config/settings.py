@@ -37,6 +37,42 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @field_validator("API_PORT", mode="before")
+    @classmethod
+    def assemble_api_port(cls, v: int | str | None) -> int:
+        # Bulutli platformalar (Render, Koyeb, Railway, Heroku) PORT muhit o'zgaruvchisini beradi
+        port_env = os.getenv("PORT")
+        if port_env:
+            try:
+                return int(port_env)
+            except ValueError:
+                pass
+        if v:
+            try:
+                return int(v)
+            except ValueError:
+                pass
+        return 8080
+
+    @field_validator("MINI_APP_URL", mode="before")
+    @classmethod
+    def assemble_mini_app_url(cls, v: str | None) -> str:
+        if v and v.strip():
+            return v.strip().rstrip("/")
+        # Render.com avtomatik beradigan HTTPS URL (masalan: https://my-bot.onrender.com)
+        render_url = os.getenv("RENDER_EXTERNAL_URL")
+        if render_url and render_url.strip():
+            return render_url.strip().rstrip("/")
+        # Koyeb.com avtomatik beradigan public domen
+        koyeb_domain = os.getenv("KOYEB_PUBLIC_DOMAIN")
+        if koyeb_domain and koyeb_domain.strip():
+            return f"https://{koyeb_domain.strip().rstrip('/')}"
+        # Railway.app avtomatik beradigan static URL
+        railway_url = os.getenv("RAILWAY_STATIC_URL")
+        if railway_url and railway_url.strip():
+            return f"https://{railway_url.strip().rstrip('/')}"
+        return ""
+
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def assemble_db_connection(cls, v: str | None) -> str:
