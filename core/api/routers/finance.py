@@ -99,3 +99,31 @@ async def get_finance_overview(
         category_breakdown=breakdown
     )
 
+@router.get("/wallets", response_model=List[WalletResponse])
+async def get_wallets(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    wallets = await ensure_default_wallets(session, user.telegram_id, user.username)
+    return [
+        WalletResponse(id=w.id, name=w.name, balance=w.balance, is_default=w.is_default)
+        for w in wallets
+    ]
+
+@router.post("/wallets", response_model=WalletResponse)
+async def create_wallet(
+    payload: WalletCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    wallet = Wallet(
+        user_id=user.telegram_id,
+        name=payload.name.strip(),
+        balance=payload.initial_balance,
+        is_default=False
+    )
+    session.add(wallet)
+    await session.commit()
+    await session.refresh(wallet)
+    return WalletResponse(id=wallet.id, name=wallet.name, balance=wallet.balance, is_default=wallet.is_default)
+
