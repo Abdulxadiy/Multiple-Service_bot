@@ -40,6 +40,19 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     async def health_check():
         return {"status": "ok", "app": "Multiple-Service Bot TMA API"}
+
+    # Frontend statik fayllari (webapp/dist mavjud bo'lganda)
+    dist_dir = Path(__file__).resolve().parent.parent.parent / "webapp" / "dist"
+    if dist_dir.exists():
+        app.mount("/assets", StaticFiles(directory=dist_dir / "assets"), name="assets")
+
+        @app.get("/{full_path:path}")
+        async def serve_spa(full_path: str):
+            file_path = dist_dir / full_path
+            if file_path.exists() and file_path.is_file():
+                return FileResponse(file_path)
+            return FileResponse(dist_dir / "index.html")
+
     return app
 
 api_app = create_app()
