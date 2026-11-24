@@ -268,11 +268,23 @@ BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ
 #### 4. Botni ishga tushirish:
 ```bash
 python main.py
+# Yoki bepul avtomatik HTTPS tunnel bilan:
+python scripts/run_with_tunnel.py
 ```
 
 ---
 
-### 2-Usul: Docker & Docker Compose orqali Ishga Tushirish (Production)
+### 2-Usul: Render.com orqali 24/7 Bepul Serverga Joylash (Domensiz)
+
+Loyihada tayyor [`render.yaml`](render.yaml) Blueprint mavjud bo'lib, domen sotib olmasdan bepul PostgreSQL va bepul HTTPS subdomen bilan 24/7 ishga tushirish imkonini beradi:
+1. Loyihani GitHub ga push qiling.
+2. [Render.com](https://render.com) da **"New +"** ➡️ **"Blueprint"** ni bosing va repozitoriyangizni tanlang.
+3. `BOT_TOKEN` ni kiriting va **"Apply"** tugmasini bosing.
+👉 To'liq va batafsil qadamma-qadam qo'llanma: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)
+
+---
+
+### 3-Usul: Docker & Docker Compose orqali Ishga Tushirish (Production)
 
 Docker yordamida bot va PostgreSQL ma'lumotlar bazasini bir buyruq bilan to'liq izolyatsiyalangan holatda ishga tushirishingiz mumkin:
 
