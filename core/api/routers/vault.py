@@ -154,3 +154,52 @@ async def recover_pin(
         "message": "PIN-kod muvaffaqiyatli yangilandi."
     }
 
+@router.get("/categories", response_model=List[VaultCategoryResponse])
+async def get_categories(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    # Foydalanuvchining kategoriyalari va ulardagi akkauntlar soni
+    res = await session.execute(
+        select(Category).where(Category.user_id == user.telegram_id).order_by(Category.id.asc())
+    )
+    categories = res.scalars().all()
+
+    output = []
+    for cat in categories:
+        cnt_res = await session.execute(
+            select(func.count(Account.id)).where(Account.category_id == cat.id)
+        )
+        acc_count = cnt_res.scalar() or 0
+        output.append(VaultCategoryResponse(id=cat.id, name=cat.name, account_count=acc_count))
+    return output
+
+@router.post("/categories", response_model=VaultCategoryResponse)
+async def create_category(
+    payload: VaultCategoryCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    cat = Category(user_id=user.telegram_id, name=payload.name.strip())
+    session.add(cat)
+    await session.commit()
+    await session.refresh(cat)
+    return VaultCategoryResponse(id=cat.id, name=cat.name, account_count=0)
+
+@router.delete("/categories/{cat_id}")
+async def delete_category(
+    cat_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Category).where(Category.id == cat_id, Category.user_id == user.telegram_id)
+    )
+    cat = res.scalar_one_or_none()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Kategoriya topilmadi")
+
+    await session.delete(cat)
+    await session.commit()
+    return {"success": True, "message": "Kategoriya va uning parollari o'chirildi"}
+
