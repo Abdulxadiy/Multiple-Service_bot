@@ -203,3 +203,33 @@ async def delete_category(
     await session.commit()
     return {"success": True, "message": "Kategoriya va uning parollari o'chirildi"}
 
+@router.get("/accounts", response_model=List[VaultAccountSummaryResponse])
+async def get_accounts(
+    category_id: Optional[int] = Query(None),
+    search: Optional[str] = Query(None),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    query = select(Account).where(Account.user_id == user.telegram_id)
+    if category_id:
+        query = query.where(Account.category_id == category_id)
+    if search:
+        s = f"%{search.strip().lower()}%"
+        query = query.where(
+            func.lower(Account.title).like(s) | func.lower(Account.login).like(s)
+        )
+    query = query.order_by(desc(Account.updated_at))
+
+    res = await session.execute(query)
+    accounts = res.scalars().all()
+    return [
+        VaultAccountSummaryResponse(
+            id=a.id,
+            category_id=a.category_id,
+            title=a.title,
+            login=a.login,
+            note=a.note,
+            updated_at=a.updated_at.strftime("%Y-%m-%d %H:%M") if a.updated_at else ""
+        ) for a in accounts
+    ]
+
