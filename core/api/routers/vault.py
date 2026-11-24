@@ -302,3 +302,57 @@ async def create_account(
         updated_at=acc.updated_at.strftime("%Y-%m-%d %H:%M") if acc.updated_at else ""
     )
 
+@router.put("/accounts/{acc_id}", response_model=VaultAccountSummaryResponse)
+async def update_account(
+    acc_id: int,
+    payload: VaultAccountUpdateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Account).where(Account.id == acc_id, Account.user_id == user.telegram_id)
+    )
+    acc = res.scalar_one_or_none()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Akkaunt topilmadi")
+
+    if payload.category_id is not None:
+        acc.category_id = payload.category_id
+    if payload.title is not None:
+        acc.title = payload.title.strip()
+    if payload.login is not None:
+        acc.login = payload.login.strip() if payload.login else None
+    if payload.password is not None and payload.password.strip():
+        acc.encrypted_password = encrypt_password(payload.password)
+    if payload.note is not None:
+        acc.note = payload.note.strip() if payload.note else None
+
+    await session.commit()
+    await session.refresh(acc)
+
+    return VaultAccountSummaryResponse(
+        id=acc.id,
+        category_id=acc.category_id,
+        title=acc.title,
+        login=acc.login,
+        note=acc.note,
+        updated_at=acc.updated_at.strftime("%Y-%m-%d %H:%M") if acc.updated_at else ""
+    )
+
+@router.delete("/accounts/{acc_id}")
+async def delete_account(
+    acc_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Account).where(Account.id == acc_id, Account.user_id == user.telegram_id)
+    )
+    acc = res.scalar_one_or_none()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Akkaunt topilmadi")
+
+    await session.delete(acc)
+    await session.commit()
+    return {"success": True, "message": "Akkaunt o'chirildi"}
+
