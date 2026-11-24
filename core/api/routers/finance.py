@@ -266,3 +266,55 @@ async def get_transactions(
         ))
     return results
 
+@router.post("/transactions", response_model=TransactionResponse)
+async def create_transaction(
+    payload: TransactionCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    wallets = await ensure_default_wallets(session, user.telegram_id, user.username)
+
+    wallet_id = payload.wallet_id
+    target_wallet = None
+
+    if wallet_id:
+        w_res = await session.execute(
+            select(Wallet).where(Wallet.id == wallet_id, Wallet.user_id == user.telegram_id)
+        )
+        target_wallet = w_res.scalar_one_or_none()
+
+    if not target_wallet:
+        # Default hamyonni olamiz
+        target_wallet = next((w for w in wallets if w.is_default), wallets[0])
+        wallet_id = target_wallet.id
+
+    # Balansni yangilash
+    if payload.type == "income":
+        target_wallet.balance += payload.amount
+    else:
+        target_wallet.balance -= payload.amount
+
+    tx = Transaction(
+        user_id=user.telegram_id,
+        wallet_id=wallet_id,
+        type=payload.type,
+        amount=payload.amount,
+        category=payload.category.strip(),
+        note=payload.note.strip() if payload.note else None
+    )
+    session.add(tx)
+    await session.commit()
+    await session.refresh(tx)
+
+    return TransactionResponse(
+        id=tx.id,
+        wallet_id=tx.wallet_id,
+        wallet_name=target_wallet.name,
+        type=tx.type,
+        amount=tx.amount,
+        category=tx.category,
+        note=tx.note,
+        created_at=tx.created_at.isoformat(),
+        created_at_formatted=format_tx_datetime(tx.created_at)
+    )
+
