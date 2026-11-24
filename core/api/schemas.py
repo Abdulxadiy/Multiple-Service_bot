@@ -29,3 +29,7 @@ class WalletCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=50)
     initial_balance: int = 0
 
+class WalletUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    balance: Optional[int] = None
+
