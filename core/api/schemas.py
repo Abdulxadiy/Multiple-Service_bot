@@ -79,3 +79,11 @@ class FinanceOverviewResponse(BaseModel):
     category_breakdown: List[CategoryBreakdownItem]
 
 # --- Password Vault ---
+class VaultCategoryResponse(BaseModel):
+    id: int
+    name: str
+    account_count: int
+
+class VaultCategoryCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+
