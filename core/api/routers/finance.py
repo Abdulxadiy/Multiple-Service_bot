@@ -388,3 +388,29 @@ async def update_transaction(
         created_at_formatted=format_tx_datetime(tx.created_at)
     )
 
+@router.delete("/transactions/{tx_id}")
+async def delete_transaction(
+    tx_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Transaction).where(Transaction.id == tx_id, Transaction.user_id == user.telegram_id)
+    )
+    tx = res.scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Tranzaksiya topilmadi")
+
+    # Balansni qaytarish
+    if tx.wallet_id:
+        w_res = await session.execute(select(Wallet).where(Wallet.id == tx.wallet_id))
+        wallet = w_res.scalar_one_or_none()
+        if wallet:
+            if tx.type == "income":
+                wallet.balance -= tx.amount
+            else:
+                wallet.balance += tx.amount
+
+    await session.delete(tx)
+    await session.commit()
+    return {"success": True, "message": "Tranzaksiya o'chirildi"}
