@@ -104,3 +104,21 @@ class VaultAccountDetailResponse(BaseModel):
     note: Optional[str] = None
     updated_at: str
 
+class VaultAccountCreateRequest(BaseModel):
+    category_id: int
+    title: str = Field(..., min_length=1, max_length=150)
+    login: Optional[str] = None
+    password: str = Field(..., min_length=1)
+    note: Optional[str] = None
+
+class VaultAccountUpdateRequest(BaseModel):
+    category_id: Optional[int] = None
+    title: Optional[str] = None
+    login: Optional[str] = None
+    password: Optional[str] = None
+    note: Optional[str] = None
+
+class PasswordGenerateRequest(BaseModel):
+    length: int = Field(16, ge=8, le=64)
+
+# --- Reminders ---
