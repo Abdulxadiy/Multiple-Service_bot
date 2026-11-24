@@ -1,0 +1,101 @@
+from typing import Optional, List
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select, func, desc
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.database.models import User, Wallet, Transaction, FinanceCategory
+from core.api.auth import get_current_user, get_db_session
+from core.api.schemas import (
+    WalletResponse, WalletCreateRequest, WalletUpdateRequest,
+    CategoryResponse, CategoryCreateRequest,
+    TransactionResponse, TransactionCreateRequest, TransactionUpdateRequest,
+    FinanceOverviewResponse, CategoryBreakdownItem
+)
+from services.finance_service.utils import (
+    ensure_default_finance_categories,
+    get_period_boundaries,
+    format_money
+)
+from services.finance_service.handlers.menu_handlers import ensure_default_wallets
+
+router = APIRouter(prefix="/finance", tags=["Finance"])
+
+def format_tx_datetime(dt: datetime) -> str:
+    from services.reminder_service.utils import to_tashkent, MONTHS_UZ
+    t_dt = to_tashkent(dt)
+    month_name = MONTHS_UZ.get(t_dt.month, t_dt.strftime("%B"))
+    return f"{t_dt.day}-{month_name}, {t_dt.strftime('%H:%M')}"
+
+@router.get("/overview", response_model=FinanceOverviewResponse)
+async def get_finance_overview(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    wallets = await ensure_default_wallets(session, user.telegram_id, user.username)
+    await ensure_default_finance_categories(session, user.telegram_id)
+    total_balance = sum(w.balance for w in wallets)
+
+    month_start, month_end = get_period_boundaries("month")
+
+    # Shu oydagi kirim
+    res_in = await session.execute(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+            Transaction.user_id == user.telegram_id,
+            Transaction.type == "income",
+            Transaction.created_at >= month_start,
+            Transaction.created_at <= month_end
+        )
+    )
+    month_income = res_in.scalar() or 0
+
+    # Shu oydagi chiqim
+    res_ex = await session.execute(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+            Transaction.user_id == user.telegram_id,
+            Transaction.type == "expense",
+            Transaction.created_at >= month_start,
+            Transaction.created_at <= month_end
+        )
+    )
+    month_expense = res_ex.scalar() or 0
+
+    # Kategoriyalar bo'yicha tahlil (shu oy chiqimlari)
+    cat_res = await session.execute(
+        select(
+            Transaction.category,
+            func.sum(Transaction.amount).label("total")
+        ).where(
+            Transaction.user_id == user.telegram_id,
+            Transaction.type == "expense",
+            Transaction.created_at >= month_start,
+            Transaction.created_at <= month_end
+        ).group_by(Transaction.category).order_by(desc("total"))
+    )
+    cat_rows = cat_res.all()
+    breakdown = []
+    for cat_name, cat_total in cat_rows:
+        pct = (cat_total / month_expense * 100) if month_expense > 0 else 0
+        breakdown.append(CategoryBreakdownItem(
+            category=cat_name,
+            total=cat_total,
+            percentage=round(pct, 1)
+        ))
+
+    wallet_responses = [
+        WalletResponse(
+            id=w.id,
+            name=w.name,
+            balance=w.balance,
+            is_default=w.is_default
+        ) for w in wallets
+    ]
+
+    return FinanceOverviewResponse(
+        total_balance=total_balance,
+        month_income=month_income,
+        month_expense=month_expense,
+        wallets=wallet_responses,
+        category_breakdown=breakdown
+    )
+
