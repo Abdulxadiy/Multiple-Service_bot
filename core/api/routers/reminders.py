@@ -95,3 +95,36 @@ async def create_reminder(
         status=reminder.status
     )
 
+@router.patch("/{rem_id}/status", response_model=ReminderResponse)
+async def update_reminder_status(
+    rem_id: int,
+    payload: ReminderStatusUpdateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Reminder).where(Reminder.id == rem_id, Reminder.user_id == user.telegram_id)
+    )
+    r = res.scalar_one_or_none()
+    if not r:
+        raise HTTPException(status_code=404, detail="Eslatma topilmadi")
+
+    r.status = payload.status
+    if payload.status == "completed":
+        r.completed_at = datetime.now(timezone.utc)
+    else:
+        r.completed_at = None
+
+    await session.commit()
+    await session.refresh(r)
+
+    return ReminderResponse(
+        id=r.id,
+        text=r.text,
+        media_type=r.media_type,
+        remind_at=r.remind_at.isoformat(),
+        remind_at_formatted=format_uzbek_datetime(r.remind_at),
+        repeat_type=r.repeat_type,
+        status=r.status
+    )
+
