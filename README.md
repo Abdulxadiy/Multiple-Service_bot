@@ -6,15 +6,18 @@
 
 [![Python Version](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.14-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![aiogram](https://img.shields.io/badge/aiogram-3.x-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://docs.aiogram.dev)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Vue 3](https://img.shields.io/badge/Vue.js-3.x-4FC08D?style=for-the-badge&logo=vue.js&logoColor=white)](https://vuejs.org)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/Release-v2.2.0-success?style=for-the-badge)](https://github.com/Abdulxadiy/Multiple-Service_bot/releases)
+[![Latest Release](https://img.shields.io/badge/Release-v3.1.0-success?style=for-the-badge)](https://github.com/Abdulxadiy/Multiple-Service_bot/releases)
 
 <p align="center">
   <a href="#-haqida">Haqida</a> •
   <a href="#-xizmatlar-tavsifi">Xizmatlar</a> •
+  <a href="#-telegram-mini-app-tma-ekotizimi">Mini App</a> •
   <a href="#-arxitektura">Arxitektura</a> •
   <a href="#-texnologik-stek">Texnologiyalar</a> •
   <a href="#-ornatish-va-ishga-tushirish">O'rnatish</a> •
@@ -85,42 +88,55 @@ O'zbekiston Respublikasi Markaziy Bankining (CBU) rasmiy ma'lumotlariga asoslang
 
 ---
 
+## 📱 Telegram Mini App (TMA Ekotizimi)
+
+Multiple-Service Bot v3.0+ versiyasidan boshlab nafaqat Telegram tugmalari, balki to'liq interaktiv **Telegram Mini App (Web App)** interfeysi bilan ham boyitildi!
+
+- **🌟 Zamonaviy Mobil SPA:** Vue 3, Vite va Tailwind CSS asosida yaratilgan bir sahifali dastur.
+- **🎨 Native Telegram UI/UX:** Telegram ilovasining yorug' (light) va qorong'u (dark) mavzulariga to'liq moslashadi, haptik sezgi (vibration feedback) beradi va tabiiy orqaga qaytish tugmasi (`backButton`) bilan boshqariladi.
+- **🛡 Kriptografik Xavfsizlik (HMAC-SHA256):** Har bir so'rov Telegram `initData` orqali bot tokeni bilan HMAC-SHA256 asosida tekshiriladi, bu ruxsatsiz ulanishlarni 100% bartaraf etadi.
+- **📊 Barcha Xizmatlar Yagona Joyda:**
+  - **Dashboard:** Daromad, xarajat, seyfdagi ma'lumotlar soni va yaqinlashayotgan eslatmalarning umumiy sarhisobi.
+  - **Moliya:** Hamyonlar karuseli, kategoriyalar kesimidagi xarajatlar tahlili va interaktiv tranzaksiyalar qo'shish.
+  - **Parollar Seyfi:** PIN kodli himoyalangan kirish, parol generatori, ko'rish/yashirish va bir bosishda nusxalash, PIN tiklash.
+  - **Eslatmalar:** To-do ko'rinishidagi interaktiv ro'yxat, `+15m`, `+1h`, `Ertaga` tezkor kechiktirish (snooze) va bajarish tugmalari.
+  - **Valyuta Kurslari:** CBU ning 8 ta rasmiy kursi va jonli kalkulyator konvertori.
+
+---
+
 ## 🏛 Arxitektura
 
-Loyiha yuqori yuklamalarga chidamli, asinxron va hodisalarga asoslangan (event-driven) modulli tuzilishga ega:
+Loyiha yuqori yuklamalarga chidamli, asinxron va hodisalarga asoslangan (event-driven) modulli gibrid tuzilishga ega:
 
 ```
-                          ┌──────────────────────────┐
-                          │   Telegram Update Stream │
-                          └─────────────┬────────────┘
-                                        │
-                                        ▼
-                          ┌──────────────────────────┐
-                          │   Aiogram 3 Dispatcher   │
-                          │ ├─ Anti-Flood Throttling │
-                          │ └─ User Auto-Tracking    │
-                          └─────────────┬────────────┘
-                                        │
-         ┌───────────────┬──────────────┼───────────────┬───────────────┐
-         ▼               ▼              ▼               ▼               ▼
-   ┌───────────┐   ┌───────────┐  ┌───────────┐   ┌───────────┐   ┌───────────┐
-   │   Base    │   │ Password  │  │ Reminder  │   │  Finance  │   │ Currency  │
-   │  Router   │   │  Vault    │  │  Service  │   │  Service  │   │  Service  │
-   └───────────┘   └───────────┘  └───────────┘   └───────────┘   └───────────┘
-         │               │              │               │               │
-         └───────────────┴──────────────┼───────────────┴───────────────┘
-                                        ▼
-                          ┌──────────────────────────┐
-                          │    SQLAlchemy 2.0 Async  │
-                          │   (PostgreSQL / SQLite)  │
-                          └─────────────┬────────────┘
-                                        │
-               ┌────────────────────────┴────────────────────────┐
-               ▼                                                 ▼
-   ┌───────────────────────┐                         ┌───────────────────────┐
-   │  Auto-Delete Cleaner  │                         │    Reminder Worker    │
-   │   (Every 15 seconds)  │                         │  (Notifications & STT)│
-   └───────────────────────┘                         └───────────────────────┘
+    ┌──────────────────────────┐                   ┌──────────────────────────┐
+    │  Telegram Update Stream  │                   │  Telegram Mini App (UI)  │
+    └─────────────┬────────────┘                   └─────────────┬────────────┘
+                  │                                              │
+                  ▼                                              ▼
+    ┌──────────────────────────┐                   ┌──────────────────────────┐
+    │   Aiogram 3 Dispatcher   │                   │   FastAPI REST API Hub   │
+    │ ├─ Anti-Flood Throttling │                   │ ├─ HMAC-SHA256 Auth      │
+    │ └─ User Auto-Tracking    │                   │ └─ Pydantic v2 Schemas   │
+    └─────────────┬────────────┘                   └─────────────┬────────────┘
+                  │                                              │
+ ┌────────────────┴───────────────┐              ┌───────────────┴───────────────┐
+ │ Base | Vault | Rem | Fin | Cur │              │ Base | Vault | Rem | Fin | Cur │
+ └────────────────┬───────────────┘              └───────────────┬───────────────┘
+                  │                                              │
+                  └───────────────────────┬──────────────────────┘
+                                          ▼
+                            ┌──────────────────────────┐
+                            │    SQLAlchemy 2.0 Async  │
+                            │   (PostgreSQL / SQLite)  │
+                            └─────────────┬────────────┘
+                                          │
+                 ┌────────────────────────┴────────────────────────┐
+                 ▼                                                 ▼
+     ┌───────────────────────┐                         ┌───────────────────────┐
+     │  Auto-Delete Cleaner  │                         │    Reminder Worker    │
+     │   (Every 15 seconds)  │                         │  (Notifications & STT)│
+     └───────────────────────┘                         └───────────────────────┘
 ```
 
 ---
@@ -131,6 +147,9 @@ Loyiha yuqori yuklamalarga chidamli, asinxron va hodisalarga asoslangan (event-d
 | :--- | :--- | :--- |
 | **Dasturlash tili** | Python 3.11 / 3.12 / 3.14 | Zamonaviy tipizatsiyalangan asinxron Python |
 | **Bot Framework** | aiogram 3.x | Yuqori tezlikdagi to'liq asinxron Telegram framework |
+| **REST API Server** | FastAPI + Uvicorn | Mini App uchun yuqori tezlikdagi asinxron backend hub |
+| **Mini App Frontend** | Vue 3 + Vite + Tailwind CSS | Telegram WebApp dizayn tizimiga to'liq mos mobil SPA |
+| **TMA Xavfsizligi** | HMAC-SHA256 (`initData`) | Telegram kriptografik imzo autentifikatsiyasi |
 | **ORM / Ma'lumotlar bazasi** | SQLAlchemy 2.0 + asyncpg / aiosqlite | PostgreSQL (Production) va SQLite (Local development) |
 | **Migratsiyalar** | Alembic | Baza sxemalarini versiyalash va xavfsiz yangilash |
 | **Nutqni aniqlash (STT)** | Google Speech Recognition & Groq Whisper Large V3 | O'zbek tilidagi ovozli xabarlarni yuqori aniqlikda matnga o'girish |
@@ -149,6 +168,11 @@ Multiple-Service_bot/
 ├── config/                          # Loyiha konfiguratsiyasi
 │   └── settings.py                  # Pydantic Settings sozlamalari
 ├── core/                            # Tizimning umumiy yadrosi
+│   ├── api/                         # FastAPI REST API (Mini App Hub)
+│   │   ├── routers/                 # dashboard, finance, vault, reminders, currency
+│   │   ├── app.py                   # FastAPI application & CORS
+│   │   ├── auth.py                  # HMAC-SHA256 initData avtorizatsiya
+│   │   └── schemas.py               # Pydantic v2 validatsiya sxemalari
 │   ├── database/                    # Baza modellari va asinxron sessiyalar
 │   │   ├── base.py                  # DeclarativeBase
 │   │   ├── models.py                # User, Account, Reminder, Wallet, Transaction
@@ -159,6 +183,16 @@ Multiple-Service_bot/
 │   └── tasks/                       # Fondagi asinxron vazifalar (Workerlar)
 │       ├── cleaner.py               # 20 daqiqalik parollarni tozalovchi
 │       └── reminder_worker.py       # Eslatmalarni jo'natish va 7 kunlik tozalash
+├── webapp/                          # Telegram Mini App (Vue 3 + Vite + Tailwind)
+│   ├── src/                         # Komponentlar, viewlar va API klient
+│   │   ├── components/              # Interaktiv modallar va dialoglar
+│   │   ├── views/                   # Dashboard, Finance, Vault, Reminders, Currency
+│   │   ├── services/                # api.js va telegram.js (SDK)
+│   │   ├── App.vue                  # Asosiy mobil navigatsiya freymi
+│   │   └── main.js
+│   ├── dist/                        # Ishlab chiqarishga tayyor yig'ma (production bundle)
+│   ├── package.json
+│   └── vite.config.js
 ├── services/                        # Mustaqil xizmat modullari
 │   ├── password_manager/            # 1-Xizmat: Login va Parollar Seyfi
 │   │   ├── handlers/                # Akkauntlar, kategoriyalar, PIN boshqaruvi
@@ -274,6 +308,10 @@ docker-compose logs -f bot
 | `MAX_PIN_ATTEMPTS` | Yo'q | `5` | PIN kodni ketma-ket noto'g'ri kiritish limiti |
 | `PIN_LOCKOUT_MINUTES` | Yo'q | `10` | Noto'g'ri kiritilganda seyfni bloklash vaqti (daqiqa) |
 | `AWS_S3_BACKUP_BUCKET`| Yo'q | *Bo'sh* | Avtomatik zaxira nusxalash uchun AWS S3 bucket nomi |
+| `MINI_APP_URL` | Yo'q | *Bo'sh* | Telegram Mini App ochiladigan URL (ngrok, tunnel, hosting) |
+| `API_HOST` | Yo'q | `0.0.0.0` | FastAPI server qabul qiluvchi IP-manzil |
+| `API_PORT` | Yo'q | `8000` | FastAPI server tinglovchi port raqami |
+| `API_CORS_ORIGINS` | Yo'q | `*` | CORS uchun ruxsat etilgan domenlar |
 
 ---
 
