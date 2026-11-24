@@ -143,3 +143,29 @@ class ReminderSnoozeRequest(BaseModel):
     minutes: int = Field(..., gt=0)
 
 # --- Currency ---
+class CurrencyRateItem(BaseModel):
+    code: str
+    ccy: str
+    name_uz: str
+    rate: float
+    diff: float
+    date: str
+    flag: str
+
+class CurrencyRatesResponse(BaseModel):
+    rates: List[CurrencyRateItem]
+    last_updated: str
+
+class CurrencyConvertRequest(BaseModel):
+    from_ccy: str
+    to_ccy: str
+    amount: float
+
+class CurrencyConvertResponse(BaseModel):
+    from_ccy: str
+    to_ccy: str
+    amount: float
+    result: float
+    rate: float
+
+# --- Dashboard ---
