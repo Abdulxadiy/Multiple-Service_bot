@@ -122,3 +122,17 @@ class PasswordGenerateRequest(BaseModel):
     length: int = Field(16, ge=8, le=64)
 
 # --- Reminders ---
+class ReminderResponse(BaseModel):
+    id: int
+    text: Optional[str] = None
+    media_type: str
+    remind_at: str
+    remind_at_formatted: str
+    repeat_type: str
+    status: str
+
+class ReminderCreateRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    remind_at: str  # ISO string yoki 'YYYY-MM-DD HH:MM'
+    repeat_type: str = "none"  # 'none', 'daily', 'weekly', 'monthly'
+
