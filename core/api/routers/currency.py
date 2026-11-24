@@ -32,3 +32,37 @@ async def get_currency_rates():
 
     return CurrencyRatesResponse(rates=items, last_updated=last_date)
 
+@router.post("/convert", response_model=CurrencyConvertResponse)
+async def convert_currency(payload: CurrencyConvertRequest):
+    rates_map = await fetch_cbu_rates()
+    from_ccy = payload.from_ccy.upper()
+    to_ccy = payload.to_ccy.upper()
+    amount = payload.amount
+
+    if amount < 0:
+        raise HTTPException(status_code=400, detail="Miqdor musbat bo'lishi kerak")
+
+    if from_ccy == to_ccy:
+        return CurrencyConvertResponse(
+            from_ccy=from_ccy,
+            to_ccy=to_ccy,
+            amount=amount,
+            result=amount,
+            rate=1.0
+        )
+
+    try:
+        result = convert(amount, from_ccy, to_ccy, rates_map)
+        unit_rate = convert(1.0, from_ccy, to_ccy, rates_map)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Tanlangan valyutalardan biri topilmadi")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Hisoblashda xatolik: {e}")
+
+    return CurrencyConvertResponse(
+        from_ccy=from_ccy,
+        to_ccy=to_ccy,
+        amount=amount,
+        result=round(result, 2),
+        rate=round(unit_rate, 4)
+    )
