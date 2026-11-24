@@ -169,3 +169,11 @@ class CurrencyConvertResponse(BaseModel):
     rate: float
 
 # --- Dashboard ---
+class DashboardResponse(BaseModel):
+    user: UserProfileResponse
+    finance: FinanceOverviewResponse
+    recent_transactions: List[TransactionResponse]
+    active_reminders_count: int
+    today_reminders: List[ReminderResponse]
+    vault_accounts_count: int
+    top_currency_rates: List[CurrencyRateItem]
