@@ -79,12 +79,29 @@ async def main():
     cleaner_task = asyncio.create_task(auto_delete_worker(bot))
     reminder_task = asyncio.create_task(reminder_worker(bot))
 
+    # 7. FastAPI REST API serverini ishga tushirish (Mini App uchun)
+    import uvicorn
+    from core.api import api_app
+
+    server_config = uvicorn.Config(
+        app=api_app,
+        host=settings.API_HOST,
+        port=settings.API_PORT,
+        log_level="info",
+        access_log=False
+    )
+    server = uvicorn.Server(server_config)
+    api_task = asyncio.create_task(server.serve())
+    logger.info(f"Mini App API serveri ishga tushdi: http://{settings.API_HOST}:{settings.API_PORT}")
+
     logger.info("Multiple-Service Bot tayyor va polling rejimida ishga tushmoqda...")
 
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        server.should_exit = True
+        api_task.cancel()
         cleaner_task.cancel()
         reminder_task.cancel()
         await bot.session.close()
