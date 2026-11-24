@@ -127,3 +127,53 @@ async def create_wallet(
     await session.refresh(wallet)
     return WalletResponse(id=wallet.id, name=wallet.name, balance=wallet.balance, is_default=wallet.is_default)
 
+@router.put("/wallets/{wallet_id}", response_model=WalletResponse)
+async def update_wallet(
+    wallet_id: int,
+    payload: WalletUpdateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Wallet).where(Wallet.id == wallet_id, Wallet.user_id == user.telegram_id)
+    )
+    wallet = res.scalar_one_or_none()
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Hamyon topilmadi")
+
+    if payload.name is not None:
+        wallet.name = payload.name.strip()
+    if payload.balance is not None:
+        wallet.balance = payload.balance
+
+    await session.commit()
+    await session.refresh(wallet)
+    return WalletResponse(id=wallet.id, name=wallet.name, balance=wallet.balance, is_default=wallet.is_default)
+
+@router.delete("/wallets/{wallet_id}")
+async def delete_wallet(
+    wallet_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Wallet).where(Wallet.id == wallet_id, Wallet.user_id == user.telegram_id)
+    )
+    wallet = res.scalar_one_or_none()
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Hamyon topilmadi")
+
+    if wallet.is_default:
+        raise HTTPException(status_code=400, detail="Asosiy hamyonni o'chirib bo'lmaydi. Boshqa hamyonni asosiy qiling.")
+
+    # Kamida 1 ta hamyon qolishi kerak
+    cnt_res = await session.execute(
+        select(func.count(Wallet.id)).where(Wallet.user_id == user.telegram_id)
+    )
+    if (cnt_res.scalar() or 0) <= 1:
+        raise HTTPException(status_code=400, detail="Oxirgi hamyonni o'chirib bo'lmaydi")
+
+    await session.delete(wallet)
+    await session.commit()
+    return {"success": True, "message": "Hamyon o'chirildi"}
+
