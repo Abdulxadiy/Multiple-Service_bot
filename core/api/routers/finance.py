@@ -177,3 +177,52 @@ async def delete_wallet(
     await session.commit()
     return {"success": True, "message": "Hamyon o'chirildi"}
 
+@router.get("/categories", response_model=List[CategoryResponse])
+async def get_categories(
+    type: Optional[str] = Query(None, pattern="^(income|expense)$"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    await ensure_default_finance_categories(session, user.telegram_id)
+    query = select(FinanceCategory).where(FinanceCategory.user_id == user.telegram_id)
+    if type:
+        query = query.where(FinanceCategory.type == type)
+    query = query.order_by(FinanceCategory.id.asc())
+
+    res = await session.execute(query)
+    cats = res.scalars().all()
+    return [CategoryResponse(id=c.id, type=c.type, name=c.name) for c in cats]
+
+@router.post("/categories", response_model=CategoryResponse)
+async def create_category(
+    payload: CategoryCreateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    cat = FinanceCategory(
+        user_id=user.telegram_id,
+        type=payload.type,
+        name=payload.name.strip()
+    )
+    session.add(cat)
+    await session.commit()
+    await session.refresh(cat)
+    return CategoryResponse(id=cat.id, type=cat.type, name=cat.name)
+
+@router.delete("/categories/{cat_id}")
+async def delete_category(
+    cat_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(FinanceCategory).where(FinanceCategory.id == cat_id, FinanceCategory.user_id == user.telegram_id)
+    )
+    cat = res.scalar_one_or_none()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Kategoriya topilmadi")
+
+    await session.delete(cat)
+    await session.commit()
+    return {"success": True, "message": "Kategoriya o'chirildi"}
+
