@@ -226,3 +226,43 @@ async def delete_category(
     await session.commit()
     return {"success": True, "message": "Kategoriya o'chirildi"}
 
+@router.get("/transactions", response_model=List[TransactionResponse])
+async def get_transactions(
+    type: Optional[str] = Query(None, pattern="^(income|expense)$"),
+    wallet_id: Optional[int] = Query(None),
+    period: Optional[str] = Query("month"),  # 'today', 'week', 'month', 'all'
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    query = select(Transaction, Wallet.name.label("wallet_name")).outerjoin(
+        Wallet, Transaction.wallet_id == Wallet.id
+    ).where(Transaction.user_id == user.telegram_id)
+
+    if type:
+        query = query.where(Transaction.type == type)
+    if wallet_id:
+        query = query.where(Transaction.wallet_id == wallet_id)
+    if period and period != "all":
+        p_start, p_end = get_period_boundaries(period)
+        query = query.where(Transaction.created_at >= p_start, Transaction.created_at <= p_end)
+
+    query = query.order_by(desc(Transaction.created_at)).offset(offset).limit(limit)
+
+    res = await session.execute(query)
+    results = []
+    for tx, w_name in res.all():
+        results.append(TransactionResponse(
+            id=tx.id,
+            wallet_id=tx.wallet_id,
+            wallet_name=w_name or "O'chirilgan hamyon",
+            type=tx.type,
+            amount=tx.amount,
+            category=tx.category,
+            note=tx.note,
+            created_at=tx.created_at.isoformat() if tx.created_at else "",
+            created_at_formatted=format_tx_datetime(tx.created_at) if tx.created_at else ""
+        ))
+    return results
+
