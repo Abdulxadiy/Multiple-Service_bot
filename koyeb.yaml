@@ -1,0 +1,24 @@
+app: multiple-service-bot
+services:
+  - name: bot
+    type: web
+    docker:
+      dockerfile: Dockerfile
+    regions:
+      - fra
+    instance_type: nano
+    ports:
+      - port: 8080
+        path: /
+    routes:
+      - path: /
+        port: 8080
+    health_checks:
+      - http:
+          path: /api/health
+          port: 8080
+    env:
+      - key: BOT_TOKEN
+        value: ""
+      - key: ENVIRONMENT
+        value: "production"

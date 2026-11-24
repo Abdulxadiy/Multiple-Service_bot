@@ -29,5 +29,8 @@ RUN useradd -m -u 1000 botuser && \
 
 USER botuser
 
+# Mini App va API portini e'lon qilish
+EXPOSE 8080
+
 # Botni ishga tushirish
 CMD ["python", "main.py"]
