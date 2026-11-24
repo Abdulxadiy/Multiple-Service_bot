@@ -122,3 +122,35 @@ async def set_pin(
         "message": "PIN-kod muvaffaqiyatli saqlandi."
     }
 
+@router.post("/recover-pin")
+async def recover_pin(
+    payload: PINRecoverRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    if not user.recovery_code_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Tiklash kodi o'rnatilmagan. Iltimos, Telegram bot orqali murojaat qiling."
+        )
+
+    clean_code = payload.recovery_code.strip().upper()
+    if not verify_secret(clean_code, user.recovery_code_hash):
+        record_pin_failure(user.telegram_id)
+        raise HTTPException(status_code=400, detail="Tiklash kodi noto'g'ri!")
+
+    user.pin_hash = hash_secret(payload.new_pin)
+    new_rec_code = generate_recovery_code()
+    user.recovery_code_hash = hash_secret(new_rec_code)
+    reset_pin_failure(user.telegram_id)
+    await session.commit()
+
+    token = secrets.token_hex(24)
+    _vault_sessions[token] = {"user_id": user.telegram_id, "expires_at": time.time() + 1800}
+    return {
+        "success": True,
+        "vault_token": token,
+        "new_recovery_code": new_rec_code,
+        "message": "PIN-kod muvaffaqiyatli yangilandi."
+    }
+
