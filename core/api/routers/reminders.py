@@ -160,3 +160,19 @@ async def snooze_reminder(
         status=r.status
     )
 
+@router.delete("/{rem_id}")
+async def delete_reminder(
+    rem_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(Reminder).where(Reminder.id == rem_id, Reminder.user_id == user.telegram_id)
+    )
+    r = res.scalar_one_or_none()
+    if not r:
+        raise HTTPException(status_code=404, detail="Eslatma topilmadi")
+
+    await session.delete(r)
+    await session.commit()
+    return {"success": True, "message": "Eslatma o'chirildi"}
