@@ -233,3 +233,36 @@ async def get_accounts(
         ) for a in accounts
     ]
 
+@router.get("/accounts/{acc_id}/password")
+async def get_account_password(
+    acc_id: int,
+    x_vault_token: Optional[str] = Header(None, alias="X-Vault-Token"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    # Agar foydalanuvchida PIN bo'lsa, x_vault_token tekshiriladi
+    if user.pin_hash and not verify_vault_session(user.telegram_id, x_vault_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seyf yopiq. Iltimos, PIN-kodni tasdiqlang."
+        )
+
+    res = await session.execute(
+        select(Account).where(Account.id == acc_id, Account.user_id == user.telegram_id)
+    )
+    acc = res.scalar_one_or_none()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Akkaunt topilmadi")
+
+    try:
+        decrypted = decrypt_password(acc.encrypted_password)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Parolni shifrdan chiqarishda xatolik yuz berdi")
+
+    return {
+        "id": acc.id,
+        "title": acc.title,
+        "login": acc.login,
+        "password": decrypted
+    }
+
