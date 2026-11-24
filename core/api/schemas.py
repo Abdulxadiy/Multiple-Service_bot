@@ -42,3 +42,14 @@ class CategoryCreateRequest(BaseModel):
     type: str  # 'income' | 'expense'
     name: str
 
+class TransactionResponse(BaseModel):
+    id: int
+    wallet_id: Optional[int]
+    wallet_name: Optional[str]
+    type: str  # 'income' | 'expense'
+    amount: int
+    category: str
+    note: Optional[str]
+    created_at: str
+    created_at_formatted: str
+
