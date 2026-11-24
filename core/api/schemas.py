@@ -53,3 +53,16 @@ class TransactionResponse(BaseModel):
     created_at: str
     created_at_formatted: str
 
+class TransactionCreateRequest(BaseModel):
+    wallet_id: Optional[int] = None
+    type: str = Field(..., pattern="^(income|expense)$")
+    amount: int = Field(..., gt=0)
+    category: str
+    note: Optional[str] = None
+
+class TransactionUpdateRequest(BaseModel):
+    wallet_id: Optional[int] = None
+    amount: Optional[int] = Field(None, gt=0)
+    category: Optional[str] = None
+    note: Optional[str] = None
+
