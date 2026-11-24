@@ -1,6 +1,7 @@
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field
 
+# --- User & Auth ---
 class UserProfileResponse(BaseModel):
     telegram_id: int
     username: Optional[str] = None
@@ -16,3 +17,15 @@ class PINSetRequest(BaseModel):
 class PINRecoverRequest(BaseModel):
     recovery_code: str = Field(..., min_length=4, max_length=50)
     new_pin: str = Field(..., min_length=4, max_length=20)
+
+# --- Finance ---
+class WalletResponse(BaseModel):
+    id: int
+    name: str
+    balance: int
+    is_default: bool
+
+class WalletCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=50)
+    initial_balance: int = 0
+
