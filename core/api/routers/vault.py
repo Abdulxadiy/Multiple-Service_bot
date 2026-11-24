@@ -1,0 +1,69 @@
+import time
+import secrets
+from typing import Optional, List, Dict
+from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
+from sqlalchemy import select, func, desc
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.database.models import User, Category, Account
+from core.api.auth import get_current_user, get_db_session
+from core.api.schemas import (
+    VaultCategoryResponse, VaultCategoryCreateRequest,
+    VaultAccountSummaryResponse, VaultAccountDetailResponse,
+    VaultAccountCreateRequest, VaultAccountUpdateRequest,
+    PINVerifyRequest, PINSetRequest, PINRecoverRequest,
+    PasswordGenerateRequest
+)
+from utils.crypto import (
+    verify_secret, hash_secret,
+    encrypt_password, decrypt_password,
+    generate_strong_password, generate_recovery_code
+)
+from config.settings import settings
+
+router = APIRouter(prefix="/vault", tags=["Password Vault"])
+
+# Xavfsizlik: Vault session tokenlari va PIN lockout xotirasi
+_vault_sessions: Dict[str, dict] = {} # token -> {user_id, expires_at}
+_pin_attempts: Dict[int, dict] = {}   # user_id -> {failed_count, lockout_until}
+
+def check_pin_lockout(user_id: int):
+    now = time.time()
+    state = _pin_attempts.get(user_id)
+    if state:
+        if state.get("lockout_until", 0) > now:
+            remaining = int((state["lockout_until"] - now) / 60) + 1
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"PIN-kod ko'p marta xato kiritildi. Iltimos, {remaining} daqiqa kuting."
+            )
+        elif state.get("lockout_until", 0) > 0:
+            # Lockout muddati tugagan bo'lsa, tozalaymiz
+            state["failed_count"] = 0
+            state["lockout_until"] = 0
+
+def record_pin_failure(user_id: int):
+    now = time.time()
+    state = _pin_attempts.setdefault(user_id, {"failed_count": 0, "lockout_until": 0})
+    state["failed_count"] += 1
+    if state["failed_count"] >= settings.MAX_PIN_ATTEMPTS:
+        state["lockout_until"] = now + (settings.PIN_LOCKOUT_MINUTES * 60)
+        state["failed_count"] = 0
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"PIN-kod 5 marta noto'g'ri kiritildi! Seyf {settings.PIN_LOCKOUT_MINUTES} daqiqaga bloklandi."
+        )
+
+def reset_pin_failure(user_id: int):
+    if user_id in _pin_attempts:
+        del _pin_attempts[user_id]
+
+def verify_vault_session(user_id: int, token: Optional[str]) -> bool:
+    if not token or token not in _vault_sessions:
+        return False
+    data = _vault_sessions[token]
+    if data["user_id"] != user_id or time.time() > data["expires_at"]:
+        _vault_sessions.pop(token, None)
+        return False
+    return True
+
