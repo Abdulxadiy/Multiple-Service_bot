@@ -356,3 +356,6 @@ async def delete_account(
     await session.commit()
     return {"success": True, "message": "Akkaunt o'chirildi"}
 
+@router.post("/generate-password")
+async def generate_pwd(payload: PasswordGenerateRequest = PasswordGenerateRequest()):
+    return {"password": generate_strong_password(payload.length)}
