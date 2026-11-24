@@ -66,3 +66,16 @@ class TransactionUpdateRequest(BaseModel):
     category: Optional[str] = None
     note: Optional[str] = None
 
+class CategoryBreakdownItem(BaseModel):
+    category: str
+    total: int
+    percentage: float
+
+class FinanceOverviewResponse(BaseModel):
+    total_balance: int
+    month_income: int
+    month_expense: int
+    wallets: List[WalletResponse]
+    category_breakdown: List[CategoryBreakdownItem]
+
+# --- Password Vault ---
