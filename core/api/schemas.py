@@ -87,3 +87,20 @@ class VaultCategoryResponse(BaseModel):
 class VaultCategoryCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
 
+class VaultAccountSummaryResponse(BaseModel):
+    id: int
+    category_id: int
+    title: str
+    login: Optional[str] = None
+    note: Optional[str] = None
+    updated_at: str
+
+class VaultAccountDetailResponse(BaseModel):
+    id: int
+    category_id: int
+    title: str
+    login: Optional[str] = None
+    password: str
+    note: Optional[str] = None
+    updated_at: str
+
