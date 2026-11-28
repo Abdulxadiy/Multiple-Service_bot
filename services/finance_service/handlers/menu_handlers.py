@@ -22,8 +22,10 @@ from services.finance_service.utils import (
     get_period_boundaries,
     parse_money_input,
     get_user_finance_categories,
-    sanitize_category_name
+    sanitize_category_name,
+    delete_wallet_keep_history,
 )
+from utils.text import h
 
 menu_router = Router(name="finance_menu_router")
 
@@ -81,7 +83,7 @@ async def handle_finance_home(callback: CallbackQuery, state: FSMContext):
         )
         total_expense = exp_res.scalar() or 0
 
-    wallets_text = " | ".join(f"{w.name}: <b>{format_money(w.balance)}</b>" for w in wallets)
+    wallets_text = " | ".join(f"{h(w.name)}: <b>{format_money(w.balance)}</b>" for w in wallets)
 
     text = (
         "💰 <b>Mening Hamyonim (Shaxsiy Moliya)</b>\n\n"
@@ -134,7 +136,7 @@ async def handle_wallet_detail(callback: CallbackQuery):
 
         text = (
             f"💳 <b>Hamyon tafsilotlari:</b>\n\n"
-            f"📌 <b>Nomi:</b> {wallet.name}\n"
+            f"📌 <b>Nomi:</b> {h(wallet.name)}{' ⭐️ (asosiy)' if wallet.is_default else ''}\n"
             f"💰 <b>Joriy balans:</b> <code>{format_money(wallet.balance)}</code>\n\n"
             "Kerakli amalni tanlang:"
         )
@@ -156,7 +158,7 @@ async def handle_set_balance_prompt(callback: CallbackQuery, state: FSMContext):
 @menu_router.message(FinanceState.waiting_for_set_balance, F.text)
 async def process_set_balance(message: Message, state: FSMContext):
     amount, _, _ = parse_money_input(message.text)
-    if amount is None or amount < 0:
+    if amount is None or amount < 0 or amount > 10**15:
         await message.answer(
             "⚠️ Noto'g'ri summa kiritildi. Qaytadan yozing (masalan: <code>350000</code>):",
             reply_markup=get_cancel_keyboard(),
@@ -167,16 +169,21 @@ async def process_set_balance(message: Message, state: FSMContext):
     data = await state.get_data()
     wallet_id = data.get("target_wallet_id")
 
+    wallet_name = None
     async with async_session_maker() as session:
-        wallet = await session.get(Wallet, wallet_id)
+        wallet = await session.get(Wallet, wallet_id) if wallet_id else None
         if wallet and wallet.user_id == message.from_user.id:
             wallet.balance = amount
             await session.commit()
             wallet_name = wallet.name
 
     await state.clear()
+    if wallet_name is None:
+        await message.answer("❌ Hamyon topilmadi.", reply_markup=get_finance_main_keyboard())
+        return
     await message.answer(
-        f"✅ <b>{wallet_name}</b> balansi yangilandi: <code>{format_money(amount)}</code>",
+        f"✅ <b>{h(wallet_name)}</b> balansi yangilandi: <code>{format_money(amount)}</code>",
+        reply_markup=get_finance_main_keyboard(),
         parse_mode="HTML"
     )
 
@@ -194,8 +201,8 @@ async def handle_wallet_delete(callback: CallbackQuery, state: FSMContext):
 
         wallet = await session.get(Wallet, wallet_id)
         if wallet and wallet.user_id == callback.from_user.id:
-            await session.delete(wallet)
-            await session.commit()
+            # Tranzaksiyalar tarixi saqlanadi; asosiy hamyon o'chsa, boshqasi asosiy bo'ladi
+            await delete_wallet_keep_history(session, wallet)
 
     await callback.answer("🗑 Hamyon o'chirildi!", show_alert=False)
     await handle_wallets_list(callback, state)
@@ -214,6 +221,9 @@ async def handle_wallet_new_prompt(callback: CallbackQuery, state: FSMContext):
 async def process_wallet_new_name(message: Message, state: FSMContext):
     name = message.text.strip()[:40]
     user_id = message.from_user.id
+    if not name:
+        await message.answer("⚠️ Hamyon nomi bo'sh bo'lishi mumkin emas. Qayta kiriting:", reply_markup=get_cancel_keyboard())
+        return
 
     async with async_session_maker() as session:
         wallet = Wallet(user_id=user_id, name=f"💳 {name}", balance=0)
@@ -222,7 +232,7 @@ async def process_wallet_new_name(message: Message, state: FSMContext):
 
     await state.clear()
     await message.answer(
-        f"✅ <b>Yangi hamyon qo'shildi:</b> {wallet.name}\n"
+        f"✅ <b>Yangi hamyon qo'shildi:</b> {h(wallet.name)}\n"
         "Balansini sozlash uchun Hamyonlar bo'limidan foydalaning.",
         parse_mode="HTML"
     )
@@ -247,6 +257,8 @@ async def handle_category_list_by_type(callback: CallbackQuery, state: FSMContex
     await state.clear()
     await callback.answer()
     cat_type = callback.data.split(":")[1]
+    if cat_type not in ("income", "expense"):
+        return
     user_id = callback.from_user.id
 
     async with async_session_maker() as session:
@@ -273,7 +285,7 @@ async def handle_category_detail_view(callback: CallbackQuery):
         type_str = "🟢 Kirim" if cat.type == "income" else "🔴 Chiqim"
         text = (
             f"🏷 <b>Kategoriya ma'lumotlari:</b>\n\n"
-            f"📌 <b>Nomi:</b> {cat.name}\n"
+            f"📌 <b>Nomi:</b> {h(cat.name)}\n"
             f"📊 <b>Turi:</b> {type_str}\n\n"
             "Kerakli amalni tanlang:"
         )
@@ -297,7 +309,7 @@ async def handle_category_rename_prompt(callback: CallbackQuery, state: FSMConte
 
     text = (
         f"✏️ <b>Kategoriya nomini o'zgartirish:</b>\n\n"
-        f"Joriy nom: <b>{cat_name}</b>\n\n"
+        f"Joriy nom: <b>{h(cat_name)}</b>\n\n"
         "Yangi nomni kiriting (masalan: <i>Restoran va kafelar</i>):"
     )
     await callback.message.edit_text(text, reply_markup=get_cancel_keyboard("fin:categories"), parse_mode="HTML")
@@ -320,7 +332,7 @@ async def process_category_rename(message: Message, state: FSMContext):
 
     await state.clear()
     await message.answer(
-        f"✅ Kategoriya nomi <b>«{new_name}»</b> ga o'zgartirildi!",
+        f"✅ Kategoriya nomi <b>«{h(new_name)}»</b> ga o'zgartirildi!",
         reply_markup=get_category_list_manage_keyboard(categories, cat_type),
         parse_mode="HTML"
     )
@@ -362,6 +374,9 @@ async def handle_category_add_prompt(callback: CallbackQuery):
 @menu_router.callback_query(F.data.startswith("fin_cat_add:"))
 async def handle_category_add_by_type(callback: CallbackQuery, state: FSMContext):
     cat_type = callback.data.split(":")[1]
+    if cat_type not in ("income", "expense"):
+        await callback.answer()
+        return
     await callback.answer()
     await state.set_state(FinanceState.waiting_for_new_cat_manual_name)
     await state.update_data(manual_cat_type=cat_type)
@@ -389,7 +404,7 @@ async def process_new_cat_manual_name(message: Message, state: FSMContext):
     await state.clear()
     type_title = "Kirim" if cat_type == "income" else "Chiqim"
     await message.answer(
-        f"✅ Yangi {type_title} kategoriyasi qo'shildi: <b>{cat_name}</b>",
+        f"✅ Yangi {type_title} kategoriyasi qo'shildi: <b>{h(cat_name)}</b>",
         reply_markup=get_category_list_manage_keyboard(categories, cat_type),
         parse_mode="HTML"
     )
