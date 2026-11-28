@@ -72,7 +72,6 @@ def get_pin_recovery_options_keyboard() -> InlineKeyboardMarkup:
     """PIN kodni tiklash yo'llari"""
     keyboard = [
         [InlineKeyboardButton(text="🔑 Tiklash kodi orqali", callback_data="pm:rec:by_code")],
-        [InlineKeyboardButton(text="💡 Saqlangan login/parol orqali", callback_data="pm:rec:by_cred")],
         [InlineKeyboardButton(text="⬅️ Bekor qilish", callback_data="svc:passwords")]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
@@ -95,5 +94,13 @@ def get_edit_fields_keyboard(account_id: int) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🔑 Parolni o'zgartirish", callback_data=f"pm:edit_field:password:{account_id}")],
         [InlineKeyboardButton(text="📝 Eslatmani o'zgartirish", callback_data=f"pm:edit_field:note:{account_id}")],
         [InlineKeyboardButton(text="⬅️ Bekor qilish", callback_data=f"pm:acc:{account_id}")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+def get_set_pin_keyboard(back_callback: str = "svc:passwords") -> InlineKeyboardMarkup:
+    """PIN o'rnatilmagan foydalanuvchi uchun tugma"""
+    keyboard = [
+        [InlineKeyboardButton(text="🛡 PIN kod o'rnatish", callback_data="settings:set_pin")],
+        [InlineKeyboardButton(text="⬅️ Orqaga", callback_data=back_callback)]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)

@@ -33,3 +33,6 @@ class AccountEditStates(StatesGroup):
     account_id = State()
     waiting_for_field_choice = State()
     waiting_for_new_value = State()
+
+class RecoveryCodeStates(StatesGroup):
+    waiting_for_pin = State()
