@@ -92,7 +92,7 @@ if [ "$TUNNEL_ONLY" = 0 ]; then
   fi
   printf '%s\n' "$NEW" | sed '/^$/d' | crontab -
   ok "Har kuni 03:30 da PostgreSQL zaxirasi: $BACKUP_ROOT/pg_YYYY-MM-DD.sql.gz"
-  [ "$USE_TUNNEL" = 1 ] && ok "Server qayta yoqilsa tunnel manzili avtomatik yangilanadi"
+  if [ "$USE_TUNNEL" = 1 ]; then ok "Server qayta yoqilsa tunnel manzili avtomatik yangilanadi"; fi
   # Birinchi zaxirani hozir olamiz
   docker exec multiple_bot_db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > "$BACKUP_ROOT/pg_$(date +%F).sql.gz" \
     && ok "Birinchi zaxira olindi ($(du -h "$BACKUP_ROOT/pg_$(date +%F).sql.gz" | cut -f1))"

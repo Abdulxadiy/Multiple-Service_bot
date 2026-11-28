@@ -1,6 +1,9 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.11.1 — Tuzatish (2026-11-28)
+- `deploy_aws.sh` Docker rejimida muvaffaqiyatli tugaganda ham xato kodi (1) qaytarardi, shu sabab `&&` bilan keyingi buyruq ishlamasdi
+
 ## v3.11.0 — Mini App Telegram ichida (2026-11-28)
 - Bot ishga tushganda chat menyu tugmasini Mini App'ga avtomatik ulaydi (BotFather shart emas)
 - `server_setup.sh`: doimiy HTTPS manzil (Caddy + Let's Encrypt, domensiz sslip.io yoki o'z domeningiz); Cloudflare tunnel `--tunnel` bilan

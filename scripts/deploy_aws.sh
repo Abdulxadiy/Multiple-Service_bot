@@ -221,7 +221,9 @@ else sudo journalctl -u $SERVICE -n 25 --no-pager; fi
 
 if [ "$HEALTHY" = 1 ]; then
   printf '\n\033[1;32m🎉 Tayyor! Versiya %s ishlayapti. Zaxira: %s\033[0m\n' "$(cat VERSION)" "$BACKUP"
-  [ "$MODE" != "docker" ] && echo "Loglar: sudo journalctl -u $SERVICE -f    Qayta ishga tushirish: sudo systemctl restart $SERVICE"
+  if [ "$MODE" != "docker" ]; then
+    echo "Loglar: sudo journalctl -u $SERVICE -f    Qayta ishga tushirish: sudo systemctl restart $SERVICE"
+  fi
 else
   printf '\n\033[1;31mBot to'"'"'g'"'"'ri ishga tushmadi. Yuqoridagi loglarni Claude ga yuboring.\033[0m\n'
   echo "Ortga qaytarish:  cd $(dirname "$APP") && mv $APP $APP._failed_$TS && tar xzf $BACKUP/code.tgz && cp -a $BACKUP/bot.db $APP/ 2>/dev/null; cp -a $BACKUP/.env $APP/"
