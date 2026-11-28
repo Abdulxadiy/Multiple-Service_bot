@@ -1,6 +1,4 @@
-import os
-import tempfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from aiogram import Router, F
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
@@ -23,7 +21,11 @@ from services.reminder_service.utils import (
     to_utc,
     TASHKENT_TZ
 )
-from services.reminder_service.stt import transcribe_voice
+from services.reminder_service.stt import download_and_transcribe
+from services.reminder_service.utils import VALID_REPEAT_TYPES
+from utils.text import h, hc
+
+MAX_REMINDER_TEXT = 2000
 
 create_router = Router(name="reminder_create_router")
 
@@ -64,6 +66,10 @@ async def handle_new_reminder(callback: CallbackQuery, state: FSMContext):
 # 1. Matn qabul qilish
 @create_router.message(ReminderState.waiting_for_content, F.text)
 async def process_content_text(message: Message, state: FSMContext):
+    if len(message.text) > MAX_REMINDER_TEXT:
+        await message.answer(f"⚠️ Eslatma matni {MAX_REMINDER_TEXT} belgidan oshmasligi kerak. Qisqaroq yozing:",
+                             reply_markup=get_cancel_keyboard())
+        return
     await state.update_data(
         content_text=message.text,
         media_type="text",
@@ -72,7 +78,7 @@ async def process_content_text(message: Message, state: FSMContext):
     await state.set_state(ReminderState.waiting_for_time)
     text = (
         f"📌 <b>Eslatma matni qabul qilindi:</b>\n"
-        f"<i>«{message.text[:120]}»</i>\n\n"
+        f"<i>«{hc(message.text, 120)}»</i>\n\n"
         f"⏰ <b>Qachon eslatilsin?</b>\n"
         f"Quyidagi tayyor variantlardan birini tanlang yoki o'zingiz yozing:"
     )
@@ -86,24 +92,12 @@ async def process_content_voice(message: Message, state: FSMContext):
         parse_mode="HTML"
     )
 
-    with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as temp_ogg:
-        temp_ogg_path = temp_ogg.name
-
-    try:
-        # Ovozli faylni yuklab olish
-        await message.bot.download(message.voice, destination=temp_ogg_path)
-
-        # Ovozni matnga o'girish
-        transcribed_text = await transcribe_voice(temp_ogg_path)
-    finally:
-        if os.path.exists(temp_ogg_path):
-            try:
-                os.remove(temp_ogg_path)
-            except OSError:
-                pass
+    transcribed_text, error = await download_and_transcribe(message)
+    if transcribed_text:
+        transcribed_text = transcribed_text[:MAX_REMINDER_TEXT]
 
     if not transcribed_text:
-        fail_text = (
+        fail_text = (f"⚠️ <b>{h(error)}</b>" if error else
             "⚠️ <b>Ovozingizni aniqlab bo'lmadi.</b>\n\n"
             "Iltimos, shovqinsizroq joyda biroz balandroq va aniqroq gapirib ko'ring "
             "yoki matn ko'rinishida yozing:"
@@ -125,7 +119,7 @@ async def process_content_voice(message: Message, state: FSMContext):
 
     confirm_text = (
         "🎙 <b>Ovozingiz matnga o'girildi:</b>\n\n"
-        f"«<b>{transcribed_text}</b>»\n\n"
+        f"«<b>{hc(transcribed_text, 1000)}</b>»\n\n"
         "❓ <b>Matn to'g'rimi?</b>"
     )
     await status_msg.edit_text(confirm_text, reply_markup=get_voice_confirmation_keyboard(), parse_mode="HTML")
@@ -139,7 +133,7 @@ async def handle_voice_confirm_yes(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     text = (
         f"📌 <b>Eslatma matni:</b>\n"
-        f"«<i>{data.get('content_text', '')}</i>»\n\n"
+        f"«<i>{hc(data.get('content_text', ''), 1000)}</i>»\n\n"
         f"⏰ <b>Qachon eslatilsin?</b>\n"
         f"Quyidagi tayyor variantlardan birini tanlang yoki o'zingiz yozing:"
     )
@@ -157,6 +151,10 @@ async def handle_voice_confirm_edit(callback: CallbackQuery, state: FSMContext):
 
 @create_router.message(ReminderState.waiting_for_edit_content, F.text)
 async def process_edited_content_text(message: Message, state: FSMContext):
+    if len(message.text) > MAX_REMINDER_TEXT:
+        await message.answer(f"⚠️ Eslatma matni {MAX_REMINDER_TEXT} belgidan oshmasligi kerak. Qisqaroq yozing:",
+                             reply_markup=get_cancel_keyboard())
+        return
     await state.update_data(
         content_text=message.text,
         media_type="text",
@@ -165,7 +163,7 @@ async def process_edited_content_text(message: Message, state: FSMContext):
     await state.set_state(ReminderState.waiting_for_time)
     text = (
         f"📌 <b>Eslatma matni yangilandi:</b>\n"
-        f"<i>«{message.text[:120]}»</i>\n\n"
+        f"<i>«{hc(message.text, 120)}»</i>\n\n"
         f"⏰ <b>Qachon eslatilsin?</b>\n"
         f"Quyidagi tayyor variantlardan birini tanlang yoki o'zingiz yozing:"
     )
@@ -186,7 +184,7 @@ async def handle_voice_confirm_retry(callback: CallbackQuery, state: FSMContext)
 async def process_content_photo(message: Message, state: FSMContext):
     photo = message.photo[-1]
     await state.update_data(
-        content_text=message.caption or "🖼 Rasm eslatmasi",
+        content_text=(message.caption or "🖼 Rasm eslatmasi")[:900],
         media_type="photo",
         media_file_id=photo.file_id
     )
@@ -215,7 +213,6 @@ async def process_time_preset(callback: CallbackQuery, state: FSMContext):
         target_dt = now + timedelta(hours=3)
     elif action == "tomorrow_morning":
         tomorrow = (now + timedelta(days=1)).date()
-        from datetime import datetime
         target_dt = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0, tzinfo=TASHKENT_TZ)
     elif action == "tomorrow_same":
         target_dt = now + timedelta(days=1)
@@ -271,6 +268,8 @@ async def process_custom_time_text(message: Message, state: FSMContext):
 @create_router.callback_query(ReminderState.waiting_for_repeat, F.data.startswith("rem_repeat:"))
 async def process_repeat_selection(callback: CallbackQuery, state: FSMContext):
     repeat_type = callback.data.split(":")[1]
+    if repeat_type not in VALID_REPEAT_TYPES:
+        repeat_type = "none"
     repeat_labels = {
         "none": "🚫 Bir martalik",
         "daily": "🔄 Har kuni (shu vaqtda)",
@@ -280,7 +279,10 @@ async def process_repeat_selection(callback: CallbackQuery, state: FSMContext):
     repeat_name = repeat_labels.get(repeat_type, "Bir martalik")
 
     data = await state.get_data()
-    from datetime import datetime
+    if not data.get("remind_at_iso"):
+        await state.clear()
+        await callback.answer("Jarayon muddati tugagan, qaytadan boshlang.", show_alert=True)
+        return
     target_dt = datetime.fromisoformat(data["remind_at_iso"])
     utc_dt = to_utc(target_dt)
 
@@ -313,7 +315,7 @@ async def process_repeat_selection(callback: CallbackQuery, state: FSMContext):
 
     confirm_text = (
         "✅ <b>Eslatma muvaffaqiyatli saqlandi!</b>\n\n"
-        f"📌 <b>Mazmuni:</b>\n«{data.get('content_text', '')}»\n\n"
+        f"📌 <b>Mazmuni:</b>\n«{hc(data.get('content_text', ''), 1000)}»\n\n"
         f"📅 <b>Eslatish vaqti:</b> {format_uzbek_datetime(target_dt)}\n"
         f"🔄 <b>Takrorlanish:</b> {repeat_name}\n\n"
         "🔔 <i>Belgilangan vaqtda sizga bildirishnoma keladi.</i>"
