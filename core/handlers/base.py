@@ -1,9 +1,12 @@
 from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery
+from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
 from core.database.session import async_session_maker
 from core.database.models import User
+from utils.text import hc
+from config.settings import settings
 from core.keyboards.main_menu import (
     get_main_reply_keyboard,
     get_services_inline_keyboard,
@@ -13,8 +16,9 @@ from core.keyboards.main_menu import (
 base_router = Router(name="base_router")
 
 @base_router.message(CommandStart())
-async def handle_start(message: Message):
-    user_name = message.from_user.first_name if message.from_user else "Foydalanuvchi"
+async def handle_start(message: Message, state: FSMContext):
+    await state.clear()
+    user_name = hc(message.from_user.first_name if message.from_user else "Foydalanuvchi", 64)
     welcome_text = (
         f"👋 Assalomu alaykum, <b>{user_name}</b>!\n\n"
         f"<b>Multiple-Service Bot</b>ga xush kelibsiz.\n"
@@ -33,7 +37,8 @@ async def handle_start(message: Message):
     )
 
 @base_router.message(F.text == "🎛 Xizmatlar")
-async def handle_services_menu(message: Message):
+async def handle_services_menu(message: Message, state: FSMContext):
+    await state.clear()
     text = (
         "🎛 <b>Mavjud Xizmatlar Bo'limi:</b>\n\n"
         "Quyidagi xizmatlardan birini tanlang:"
@@ -41,7 +46,8 @@ async def handle_services_menu(message: Message):
     await message.answer(text, reply_markup=get_services_inline_keyboard(), parse_mode="HTML")
 
 @base_router.callback_query(F.data == "nav:home")
-async def handle_nav_home(callback: CallbackQuery):
+async def handle_nav_home(callback: CallbackQuery, state: FSMContext):
+    await state.clear()
     await callback.answer()
     text = (
         "🏠 <b>Asosiy menyu</b>\n\n"
@@ -59,7 +65,8 @@ async def handle_nav_services(callback: CallbackQuery):
     await callback.message.edit_text(text, reply_markup=get_services_inline_keyboard(), parse_mode="HTML")
 
 @base_router.message(F.text == "⚙️ Sozlamalar")
-async def handle_settings_menu(message: Message):
+async def handle_settings_menu(message: Message, state: FSMContext):
+    await state.clear()
     async with async_session_maker() as session:
         result = await session.execute(
             select(User).where(User.telegram_id == message.from_user.id)
@@ -85,9 +92,9 @@ async def handle_help_menu(message: Message):
     text = (
         "ℹ️ <b>Multiple-Service Bot haqida ma'lumot:</b>\n\n"
         "🔐 <b>Login va Parollar Seyfi:</b>\n"
-        "• AES-256 xalqaro shifrlash standarti orqali parollaringiz xavfsiz saqlanadi.\n"
-        "• PIN kod o'rnatilgach, parollarni faqat siz ochasiz.\n"
-        "• Ko'rilgan maxfiy login va parollar 20 daqiqadan so'ng chatdan avto-o'chadi.\n\n"
+        "• Parollar bazada shifrlangan holda (Fernet: AES + HMAC) saqlanadi.\n"
+        "• Parollarni ko'rish va o'zgartirish uchun PIN-kod talab qilinadi.\n"
+        f"• Ko'rilgan maxfiy login va parollar {settings.AUTO_DELETE_MINUTES} daqiqadan so'ng chatdan avto-o'chadi.\n\n"
         "📝 <b>Eslatmalar va Bildirishnomalar:</b>\n"
         "• Matn, ovozli xabar yoki rasm shaklida eslatma qo'shish.\n"
         "• O'z vaqtida bildirishnoma yuborish.\n"
@@ -103,3 +110,10 @@ async def handle_help_menu(message: Message):
         "Savol yoki takliflar uchun adminga murojaat qilishingiz mumkin."
     )
     await message.answer(text, parse_mode="HTML")
+
+
+@base_router.message(Command("cancel"))
+async def handle_cancel_command(message: Message, state: FSMContext):
+    """Istalgan jarayonni bekor qilish"""
+    await state.clear()
+    await message.answer("❎ Joriy amal bekor qilindi.", reply_markup=get_main_reply_keyboard())
