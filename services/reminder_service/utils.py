@@ -134,3 +134,45 @@ def parse_time_input(input_str: str, base_time: datetime | None = None) -> datet
             return None
 
     return None
+
+
+VALID_REPEAT_TYPES = ("none", "daily", "weekly", "monthly")
+
+
+def add_months(dt: datetime, months: int = 1) -> datetime:
+    """Kalendar bo'yicha oy qo'shish (31-yanvar + 1 oy -> 28/29-fevral)."""
+    import calendar
+    month_index = dt.month - 1 + months
+    year = dt.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(dt.day, calendar.monthrange(year, month)[1])
+    return dt.replace(year=year, month=month, day=day)
+
+
+def next_occurrence(remind_at: datetime, repeat_type: str, now: datetime) -> datetime | None:
+    """Takroriy eslatmaning `now` dan keyingi birinchi vaqtini hisoblash.
+
+    Vaqt Toshkent mintaqasida hisoblanadi (oy/hafta chegaralari to'g'ri bo'lishi uchun).
+    Server uzoq o'chib tursa ham o'tib ketgan har bir kun uchun ketma-ket xabar yuborilmaydi.
+    """
+    if repeat_type not in ("daily", "weekly", "monthly"):
+        return None
+    local = to_tashkent(remind_at)
+    now_local = to_tashkent(now)
+    original_day = local.day
+    step = 0
+    candidate = local
+    while candidate <= now_local:
+        step += 1
+        if repeat_type == "daily":
+            candidate = local + timedelta(days=step)
+        elif repeat_type == "weekly":
+            candidate = local + timedelta(weeks=step)
+        else:
+            candidate = add_months(local.replace(day=1), step)
+            import calendar
+            last = calendar.monthrange(candidate.year, candidate.month)[1]
+            candidate = candidate.replace(day=min(original_day, last))
+        if step > 100000:  # himoya
+            break
+    return candidate.astimezone(timezone.utc)
