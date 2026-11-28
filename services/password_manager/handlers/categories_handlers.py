@@ -1,10 +1,12 @@
 from aiogram import Router, F
 from aiogram.types import CallbackQuery, Message
 from aiogram.fsm.context import FSMContext
-from sqlalchemy import select
+from sqlalchemy import select, func
 from core.database.session import async_session_maker
 from core.database.models import Category, Account, User
 from services.password_manager.states import CategoryStates
+from utils.text import h
+from utils.security import bot_is_unlocked
 from services.password_manager.keyboards import (
     get_categories_keyboard,
     get_accounts_keyboard,
@@ -66,10 +68,10 @@ async def process_category_name(message: Message, state: FSMContext):
     async with async_session_maker() as session:
         # Bunday nomli kategoriya allaqachon bormi?
         existing = await session.execute(
-            select(Category).where(Category.user_id == user_id, Category.name.ilike(cat_name))
+            select(Category.id).where(Category.user_id == user_id, func.lower(Category.name) == cat_name.lower()).limit(1)
         )
-        if existing.scalar_one_or_none():
-            await message.answer(f"⚠️ Sizda <b>{cat_name}</b> nomli kategoriya allaqachon mavjud! Boshqa nom kiriting:")
+        if existing.scalar() is not None:
+            await message.answer(f"⚠️ Sizda <b>{h(cat_name)}</b> nomli kategoriya allaqachon mavjud! Boshqa nom kiriting:")
             return
 
         new_cat = Category(user_id=user_id, name=cat_name)
@@ -84,13 +86,28 @@ async def process_category_name(message: Message, state: FSMContext):
 
     await state.clear()
     await message.answer(
-        f"✅ <b>{cat_name}</b> kategoriyasi muvaffaqiyatli yaratildi!",
+        f"✅ <b>{h(cat_name)}</b> kategoriyasi muvaffaqiyatli yaratildi!",
         reply_markup=get_categories_keyboard(categories),
         parse_mode="HTML"
     )
 
+
+async def _require_unlock(callback: CallbackQuery) -> bool:
+    """PIN o'rnatilgan bo'lsa, o'chirish uchun seyf yaqinda PIN bilan ochilgan bo'lishi shart."""
+    async with async_session_maker() as session:
+        user = await session.get(User, callback.from_user.id)
+    if user and user.pin_hash and not bot_is_unlocked(callback.from_user.id):
+        await callback.answer(
+            "🔒 Xavfsizlik uchun avval istalgan akkauntni PIN bilan oching, so'ng o'chirishni qayta bosing.",
+            show_alert=True,
+        )
+        return False
+    return True
+
 @categories_router.callback_query(F.data.startswith("pm:cat:del_confirm:"))
 async def confirm_delete_category(callback: CallbackQuery):
+    if not await _require_unlock(callback):
+        return
     await callback.answer()
     cat_id = int(callback.data.split(":")[3])
     user_id = callback.from_user.id
@@ -107,7 +124,7 @@ async def confirm_delete_category(callback: CallbackQuery):
 
     text = (
         f"⚠️ <b>Diqqat!</b>\n\n"
-        f"Haqiqatdan ham <b>{cat.name}</b> kategoriyasini o'chirmoqchimisiz?\n"
+        f"Haqiqatdan ham <b>{h(cat.name)}</b> kategoriyasini o'chirmoqchimisiz?\n"
         f"<i>Uning ichidagi barcha akkaunt va parollar ham butunlay o'chiriladi!</i>"
     )
     confirm_cb = f"pm:cat:del_yes:{cat_id}"
@@ -116,6 +133,8 @@ async def confirm_delete_category(callback: CallbackQuery):
 
 @categories_router.callback_query(F.data.startswith("pm:cat:del_yes:"))
 async def delete_category_confirmed(callback: CallbackQuery):
+    if not await _require_unlock(callback):
+        return
     await callback.answer()
     cat_id = int(callback.data.split(":")[3])
     user_id = callback.from_user.id
