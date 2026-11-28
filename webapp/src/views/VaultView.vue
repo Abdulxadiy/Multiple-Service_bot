@@ -4,7 +4,7 @@
     <div class="flex items-center justify-between pt-2">
       <div>
         <h2 class="text-xl font-bold text-tg-text">Parollar Seyfi</h2>
-        <p class="text-xs text-tg-hint">AES-256 shifrlangan xavfsiz xotira</p>
+        <p class="text-xs text-tg-hint">Fernet (AES-128) bilan shifrlangan xotira</p>
       </div>
 
       <div class="flex items-center gap-2">
@@ -163,6 +163,7 @@
         <h3 class="text-base font-bold text-tg-text mb-3">Yangi kategoriya qo'shish</h3>
         <input
           v-model="newCategoryName"
+          maxlength="50"
           type="text"
           placeholder="Masalan: Ijtimoiy tarmoqlar, Banklar..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 mb-4 border border-transparent focus:border-tg-button focus:outline-none"
@@ -185,7 +186,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { api, getVaultToken, setVaultToken } from '../services/api';
 import { telegram } from '../services/telegram';
 
@@ -217,11 +218,59 @@ watch(isUnlocked, (unlocked) => {
   }
 });
 
-watch([selectedCategoryId, searchQuery], () => {
-  if (isUnlocked.value) {
-    loadAccounts();
-  }
+watch(selectedCategoryId, () => {
+  if (isUnlocked.value) loadAccounts();
 });
+
+// Qidiruv: har bir harf uchun so'rov yubormaslik (debounce)
+let searchTimer = null;
+watch(searchQuery, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    if (isUnlocked.value) loadAccounts();
+  }, 350);
+});
+
+// Ochilgan parollar 30 soniyadan keyin avtomatik yashiriladi
+const REVEAL_MS = 30000;
+const revealTimers = {};
+
+function hidePassword(accId) {
+  delete revealedPasswords.value[accId];
+  clearTimeout(revealTimers[accId]);
+  delete revealTimers[accId];
+}
+
+function clearRevealed() {
+  Object.keys(revealTimers).forEach((id) => clearTimeout(revealTimers[id]));
+  Object.keys(revealTimers).forEach((id) => delete revealTimers[id]);
+  revealedPasswords.value = {};
+}
+
+function onVisibility() {
+  if (document.hidden) clearRevealed();
+}
+document.addEventListener('visibilitychange', onVisibility);
+
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  clearRevealed();
+  document.removeEventListener('visibilitychange', onVisibility);
+});
+
+// Sessiya tugagan (403) yoki PIN o'rnatilmagan (409) holatlar
+function handleError(err) {
+  if (err && (err.status === 403 || err.status === 409)) {
+    setVaultToken('');
+    isUnlocked.value = false;
+    clearRevealed();
+    accounts.value = [];
+    emit('request-pin');
+    return true;
+  }
+  emit('notify', (err && err.message) || 'Xatolik yuz berdi');
+  return false;
+}
 
 async function loadAccounts() {
   loading.value = true;
@@ -231,11 +280,7 @@ async function loadAccounts() {
     if (searchQuery.value) params.search = searchQuery.value;
     accounts.value = await api.getVaultAccounts(params);
   } catch (err) {
-    // Agar sessiya tugagan bo'lsa
-    if (err.message.includes('PIN')) {
-      isUnlocked.value = false;
-      setVaultToken('');
-    }
+    handleError(err);
   } finally {
     loading.value = false;
   }
@@ -245,7 +290,7 @@ const filteredAccounts = computed(() => accounts.value);
 
 async function togglePassword(accId) {
   if (revealedPasswords.value[accId]) {
-    delete revealedPasswords.value[accId];
+    hidePassword(accId);
     telegram.haptic.selection();
     return;
   }
@@ -254,11 +299,10 @@ async function togglePassword(accId) {
     telegram.haptic.impact('light');
     const res = await api.getVaultPassword(accId);
     revealedPasswords.value[accId] = res.password;
+    clearTimeout(revealTimers[accId]);
+    revealTimers[accId] = setTimeout(() => hidePassword(accId), REVEAL_MS);
   } catch (err) {
-    if (err.message.includes('PIN')) {
-      isUnlocked.value = false;
-      emit('request-pin');
-    }
+    handleError(err);
   }
 }
 
@@ -269,41 +313,83 @@ async function copyPassword(accId) {
       const res = await api.getVaultPassword(accId);
       pwd = res.password;
     }
-    copyText(pwd, 'Parol nusxalandi!');
+    await copyText(pwd, 'Parol nusxalandi!');
   } catch (err) {
-    emit('notify', 'Xatolik yuz berdi');
+    handleError(err);
   }
 }
 
-function copyText(text, message) {
-  navigator.clipboard.writeText(text);
-  telegram.haptic.notification('success');
-  emit('notify', message);
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (e) {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
 }
 
-function lockVault() {
+async function copyText(text, message) {
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch (e) {
+    ok = false;
+  }
+  if (!ok) ok = fallbackCopy(text);
+
+  if (ok) {
+    telegram.haptic.notification('success');
+    emit('notify', message);
+  } else {
+    telegram.haptic.notification('error');
+    emit('notify', 'Nusxalab bo\'lmadi');
+  }
+}
+
+async function lockVault() {
+  try {
+    await api.lockVault();
+  } catch (e) {
+    // Server bilan bog'lanib bo'lmasa ham lokal qulflaymiz
+  }
   setVaultToken('');
   isUnlocked.value = false;
-  revealedPasswords.value = {};
+  accounts.value = [];
+  clearRevealed();
   telegram.haptic.notification('warning');
 }
 
 async function createCategory() {
   if (!newCategoryName.value) return;
   try {
-    await api.createVaultCategory(newCategoryName.value);
+    await api.createVaultCategory(newCategoryName.value.trim());
     showAddCategory.value = false;
     newCategoryName.value = '';
     emit('refresh-categories');
     telegram.haptic.notification('success');
   } catch (err) {
-    // ignore
+    handleError(err);
   }
 }
 
 function setUnlocked(val) {
   isUnlocked.value = val;
-  if (val) loadAccounts();
+  if (!val) {
+    accounts.value = [];
+    clearRevealed();
+  }
 }
 
 defineExpose({
