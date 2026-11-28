@@ -138,6 +138,7 @@ async def set_pin(
         "success": True,
         "vault_token": token,
         "recovery_code": rec_code,
+        "expires_in": settings.VAULT_SESSION_MINUTES * 60,
         "message": "PIN-kod muvaffaqiyatli saqlandi."
     }
 
@@ -174,6 +175,7 @@ async def recover_pin(
         "success": True,
         "vault_token": token,
         "new_recovery_code": new_rec_code,
+        "expires_in": settings.VAULT_SESSION_MINUTES * 60,
         "message": "PIN-kod muvaffaqiyatli yangilandi."
     }
 

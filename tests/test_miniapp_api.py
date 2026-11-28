@@ -76,3 +76,39 @@ def test_new_recovery_code(client):
     # PIN almashtirish (joriy PIN bilan)
     assert client.post("/api/vault/set-pin", json={"pin": "52814", "current_pin": "60482"},
                        headers=H(uid)).status_code == 200
+
+
+def test_static_cache_and_gzip(client, tmp_path):
+    """Statik fayllar uzoq keshlanadi va siqiladi, seyf javoblari siqilmaydi."""
+    from fastapi.testclient import TestClient
+    from core.api import app as app_module
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>" + "x" * 2000 + "</html>")
+    (dist / "assets" / "index-abc.js").write_text("console.log(1);" * 200)
+
+    orig = app_module.Path
+    try:
+        # create_app dist papkasini __file__ ga nisbatan topadi; vaqtincha almashtiramiz
+        real_resolve = orig.resolve
+
+        def fake_resolve(self, *a, **k):
+            r = real_resolve(self, *a, **k)
+            if r.name == "dist" and r.parent.name == "webapp":
+                return dist
+            return r
+        orig.resolve = fake_resolve
+        app = app_module.create_app()
+    finally:
+        orig.resolve = real_resolve
+
+    with TestClient(app) as c:
+        r = c.get("/assets/index-abc.js", headers={"Accept-Encoding": "gzip"})
+        assert r.status_code == 200
+        assert "immutable" in r.headers["cache-control"]
+        assert r.headers.get("content-encoding") == "gzip"
+        r = c.get("/finance", headers={"Accept-Encoding": "gzip"})
+        assert r.headers["cache-control"] == "no-cache"
+        r = c.get("/api/vault/status", headers={"Accept-Encoding": "gzip", **H(7010)})
+        assert r.headers.get("content-encoding") is None
