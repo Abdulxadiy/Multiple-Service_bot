@@ -226,3 +226,12 @@ node_modules/
 webapp/node_modules/
 !webapp/dist/
 
+
+# Qo'shimcha maxfiy va vaqtinchalik fayllar
+.env.*
+!.env.example
+*.pem
+*.db-journal
+*.db-wal
+*.db-shm
+backups/
