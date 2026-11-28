@@ -9,7 +9,7 @@ from core.api.schemas import (
     VaultCategoryResponse, VaultCategoryCreateRequest,
     VaultAccountSummaryResponse,
     VaultAccountCreateRequest, VaultAccountUpdateRequest,
-    PINVerifyRequest, PINSetRequest, PINRecoverRequest,
+    PINVerifyRequest, PINSetRequest, PINRecoverRequest, PINOnlyRequest,
     PasswordGenerateRequest
 )
 from utils.crypto import (
@@ -176,6 +176,25 @@ async def recover_pin(
         "new_recovery_code": new_rec_code,
         "message": "PIN-kod muvaffaqiyatli yangilandi."
     }
+
+
+@router.post("/new-recovery-code")
+async def new_recovery_code(
+    payload: PINOnlyRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    """Joriy PIN bilan yangi tiklash kodi olish (eski kod bekor qilinadi)."""
+    if not user.pin_hash:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Avval PIN-kod o'rnating.")
+    result = await verify_user_pin(session, user, payload.pin)
+    if not result.ok:
+        _raise_for_pin_result(result, "PIN-kod noto'g'ri!")
+    code = generate_recovery_code()
+    user.recovery_code_hash = hash_secret(code)
+    await session.commit()
+    return {"success": True, "recovery_code": code,
+            "message": "Yangi tiklash kodi yaratildi. Eski kod endi ishlamaydi."}
 
 
 @router.post("/lock")

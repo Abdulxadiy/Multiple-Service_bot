@@ -8,7 +8,7 @@ from core.database.models import User, Wallet, Transaction, FinanceCategory
 from core.api.auth import get_current_user, get_db_session
 from core.api.schemas import (
     WalletResponse, WalletCreateRequest, WalletUpdateRequest,
-    CategoryResponse, CategoryCreateRequest,
+    CategoryResponse, CategoryCreateRequest, CategoryUpdateRequest,
     TransactionResponse, TransactionCreateRequest, TransactionUpdateRequest,
     FinanceOverviewResponse, CategoryBreakdownItem
 )
@@ -31,6 +31,7 @@ def format_tx_datetime(dt: datetime) -> str:
 
 @router.get("/overview", response_model=FinanceOverviewResponse)
 async def get_finance_overview(
+    period: str = Query("month", pattern="^(today|week|month|all)$"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session)
 ):
@@ -38,7 +39,8 @@ async def get_finance_overview(
     await ensure_default_finance_categories(session, user.telegram_id)
     total_balance = sum(w.balance for w in wallets)
 
-    month_start, month_end = get_period_boundaries("month")
+    # Kirim/chiqim va kategoriya tahlili tanlangan davr bo'yicha (standart: shu oy)
+    month_start, month_end = get_period_boundaries(period)
 
     # Shu oydagi kirim
     res_in = await session.execute(
@@ -218,6 +220,26 @@ async def create_category(
     session.add(cat)
     await session.commit()
     await session.refresh(cat)
+    return CategoryResponse(id=cat.id, type=cat.type, name=cat.name)
+
+@router.put("/categories/{cat_id}", response_model=CategoryResponse)
+async def rename_category(
+    cat_id: int,
+    payload: CategoryUpdateRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session)
+):
+    res = await session.execute(
+        select(FinanceCategory).where(FinanceCategory.id == cat_id, FinanceCategory.user_id == user.telegram_id)
+    )
+    cat = res.scalar_one_or_none()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Kategoriya topilmadi")
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Kategoriya nomi bo'sh bo'lishi mumkin emas")
+    cat.name = name
+    await session.commit()
     return CategoryResponse(id=cat.id, type=cat.type, name=cat.name)
 
 @router.delete("/categories/{cat_id}")
