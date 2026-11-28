@@ -1,4 +1,5 @@
 from aiogram import Router, F
+from aiogram.filters import StateFilter
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
@@ -19,9 +20,16 @@ from services.finance_service.utils import (
     parse_money_input,
     detect_category,
     get_user_finance_categories,
-    sanitize_category_name
+    sanitize_category_name,
+    adjust_wallet_balance,
+    signed_amount,
 )
 from services.finance_service.handlers.menu_handlers import ensure_default_wallets
+from utils.text import h, hc
+
+# Bitta tranzaksiya uchun maksimal summa (xato kiritishlardan himoya)
+MAX_AMOUNT = 10**15
+MAX_NOTE = 255
 
 transaction_router = Router(name="finance_transaction_router")
 
@@ -43,7 +51,7 @@ async def handle_start_transaction(callback: CallbackQuery, state: FSMContext):
 @transaction_router.message(FinanceState.waiting_for_amount, F.text)
 async def process_amount(message: Message, state: FSMContext):
     amount, note, parsed_type = parse_money_input(message.text)
-    if not amount or amount <= 0:
+    if not amount or amount <= 0 or amount > MAX_AMOUNT:
         await message.answer(
             "⚠️ Summa noto'g'ri kiritildi. Iltimos, raqamlar bilan yozing (masalan: <code>45000</code> yoki <code>50k</code>):",
             reply_markup=get_cancel_keyboard(),
@@ -70,6 +78,11 @@ async def process_amount(message: Message, state: FSMContext):
 @transaction_router.callback_query(FinanceState.waiting_for_wallet, F.data.startswith("fin_sel_w:"))
 async def process_wallet_selection(callback: CallbackQuery, state: FSMContext):
     wallet_id = int(callback.data.split(":")[1])
+    async with async_session_maker() as session:
+        wallet = await session.get(Wallet, wallet_id)
+    if not wallet or wallet.user_id != callback.from_user.id:
+        await callback.answer("Hamyon topilmadi.", show_alert=True)
+        return
     await callback.answer()
     await state.update_data(wallet_id=wallet_id)
 
@@ -110,7 +123,7 @@ async def process_skip_new_category_name(callback: CallbackQuery, state: FSMCont
     await state.set_state(FinanceState.waiting_for_note)
 
     text = (
-        f"📂 <b>Kategoriya:</b> {default_cat_name}\n\n"
+        f"📂 <b>Kategoriya:</b> {h(default_cat_name)}\n\n"
         "✍️ <b>Izoh kiritasizmi?</b>\n\n"
         "Masalan: «Oila uchun bozorlik» yoki «Tushlik do'stlar bilan».\n"
         "Izohsiz saqlash uchun pastdagi tugmani bosing:"
@@ -142,7 +155,7 @@ async def process_new_category_name_entered(message: Message, state: FSMContext)
     await state.set_state(FinanceState.waiting_for_note)
 
     text = (
-        f"✅ Yangi kategoriya <b>«{cat_name}»</b> ro'yxatingizga qo'shildi!\n\n"
+        f"✅ Yangi kategoriya <b>«{h(cat_name)}»</b> ro'yxatingizga qo'shildi!\n\n"
         "✍️ <b>Izoh kiritasizmi?</b>\n\n"
         "Masalan: «Oila uchun bozorlik» yoki «Tushlik do'stlar bilan».\n"
         "Izohsiz saqlash uchun pastdagi tugmani bosing:"
@@ -156,13 +169,17 @@ async def process_category_by_id_selection(callback: CallbackQuery, state: FSMCo
 
     async with async_session_maker() as session:
         cat = await session.get(FinanceCategory, cat_id)
-        cat_name = cat.name if cat else "🔄 Boshqa"
+        if cat and cat.user_id == callback.from_user.id:
+            cat_name = cat.name
+        else:
+            data = await state.get_data()
+            cat_name = "🔄 Boshqa daromad" if data.get("transaction_type") == "income" else "🔄 Boshqa xarajat"
 
     await state.update_data(category=cat_name)
     await state.set_state(FinanceState.waiting_for_note)
 
     text = (
-        f"📂 <b>Kategoriya:</b> {cat_name}\n\n"
+        f"📂 <b>Kategoriya:</b> {h(cat_name)}\n\n"
         "✍️ <b>Izoh kiritasizmi?</b>\n\n"
         "Masalan: «Oila uchun bozorlik» yoki «Tushlik do'stlar bilan».\n"
         "Izohsiz saqlash uchun pastdagi tugmani bosing:"
@@ -171,13 +188,13 @@ async def process_category_by_id_selection(callback: CallbackQuery, state: FSMCo
 
 @transaction_router.callback_query(FinanceState.waiting_for_category, F.data.startswith("fin_cat:"))
 async def process_category_legacy_selection(callback: CallbackQuery, state: FSMContext):
-    cat_name = callback.data.split(":", 1)[1]
+    cat_name = callback.data.split(":", 1)[1][:50]
     await callback.answer()
     await state.update_data(category=cat_name)
     await state.set_state(FinanceState.waiting_for_note)
 
     text = (
-        f"📂 <b>Kategoriya:</b> {cat_name}\n\n"
+        f"📂 <b>Kategoriya:</b> {h(cat_name)}\n\n"
         "✍️ <b>Izoh kiritasizmi?</b>\n\n"
         "Masalan: «Oila uchun bozorlik» yoki «Tushlik do'stlar bilan».\n"
         "Izohsiz saqlash uchun pastdagi tugmani bosing:"
@@ -191,7 +208,11 @@ async def process_skip_note(callback: CallbackQuery, state: FSMContext):
 
 @transaction_router.message(FinanceState.waiting_for_note, F.text)
 async def process_note_text(message: Message, state: FSMContext):
-    await save_transaction(message, state, note=message.text.strip(), is_callback=False)
+    note = message.text.strip()
+    if len(note) > MAX_NOTE:
+        await message.answer(f"⚠️ Izoh {MAX_NOTE} belgidan oshmasligi kerak. Qisqaroq yozing:")
+        return
+    await save_transaction(message, state, note=note or None, is_callback=False)
 
 async def save_transaction(message: Message, state: FSMContext, note: str | None, is_callback: bool = False):
     """Tranzaksiyani bazaga saqlash va hamyon balansini yangilash"""
@@ -199,23 +220,20 @@ async def save_transaction(message: Message, state: FSMContext, note: str | None
     await state.clear()
 
     user_id = message.chat.id
-    amount = data["amount"]
-    t_type = data["transaction_type"]
-    wallet_id = data["wallet_id"]
-    category = data["category"]
+    amount = data.get("amount")
+    t_type = data.get("transaction_type")
+    wallet_id = data.get("wallet_id")
+    category = data.get("category")
+    if not amount or t_type not in ("income", "expense") or not category:
+        await message.answer("⚠️ Jarayon muddati tugagan. Iltimos, qaytadan boshlang.", reply_markup=get_finance_main_keyboard())
+        return
 
     async with async_session_maker() as session:
-        wallet = await session.get(Wallet, wallet_id)
-        if not wallet:
-            # Agar topilmasa birinchi hamyonni olamiz
-            res = await session.execute(select(Wallet).where(Wallet.user_id == user_id))
-            wallet = res.scalars().first()
-
-        # Balansni yangilash
-        if t_type == "income":
-            wallet.balance += amount
-        else:
-            wallet.balance -= amount
+        wallet = await session.get(Wallet, wallet_id) if wallet_id else None
+        if not wallet or wallet.user_id != user_id:
+            # XAVFSIZLIK: faqat o'z hamyoni. Topilmasa asosiy hamyon olinadi
+            wallets = await ensure_default_wallets(session, user_id, None)
+            wallet = next((w for w in wallets if w.is_default), wallets[0])
 
         tx = Transaction(
             user_id=user_id,
@@ -226,19 +244,19 @@ async def save_transaction(message: Message, state: FSMContext, note: str | None
             note=note
         )
         session.add(tx)
+        new_balance = await adjust_wallet_balance(session, wallet.id, signed_amount(t_type, amount))
         await session.commit()
         wallet_name = wallet.name
-        new_balance = wallet.balance
 
     type_icon = "🟢 Kirim" if t_type == "income" else "🔴 Chiqim"
     sign = "+" if t_type == "income" else "-"
-    note_line = f"\n📝 <b>Izoh:</b> {note}" if note else ""
+    note_line = f"\n📝 <b>Izoh:</b> {h(note)}" if note else ""
 
     success_text = (
         f"✅ <b>{type_icon} muvaffaqiyatli saqlandi!</b>\n\n"
         f"💵 <b>Miqdor:</b> <code>{sign}{format_money(amount)}</code>\n"
-        f"📂 <b>Kategoriya:</b> {category}\n"
-        f"💳 <b>Hamyon:</b> {wallet_name} (Qoldiq: <code>{format_money(new_balance)}</code>)"
+        f"📂 <b>Kategoriya:</b> {h(category)}\n"
+        f"💳 <b>Hamyon:</b> {h(wallet_name)} (Qoldiq: <code>{format_money(new_balance)}</code>)"
         f"{note_line}"
     )
 
@@ -247,29 +265,45 @@ async def save_transaction(message: Message, state: FSMContext, note: str | None
     else:
         await message.answer(success_text, reply_markup=get_finance_main_keyboard(), parse_mode="HTML")
 
-# Tezkor kiritish (Smart Quick Input - har qanday menyuda yoki bo'sh holatda)
-@transaction_router.message(F.text.regexp(r"^(\+)?\s*\d+(?:[\s.,]\d+)*\s*(k|ming|mln)?(?:\s+.+)?$", flags=2))
-async def handle_quick_money_input(message: Message, state: FSMContext):
-    # Agar boshqa biror FSM holatida bo'lsa (masalan eslatma yozayotgan bo'lsa), xalal bermaymiz
-    current_state = await state.get_state()
-    if current_state is not None:
-        return
+# Tezkor kiritish (Smart Quick Input) — faqat hech qanday jarayon (FSM holati) bo'lmaganda.
+# StateFilter(None) filtr darajasida: boshqa jarayondagi xabarlarni "yutib" yubormaydi.
+# Valyuta so'zlari bilan tugaydigan xabarlar ("100 usd") valyuta kalkulyatoriga qoldiriladi.
+QUICK_MONEY_RE = (
+    r"^(\+)?\s*\d+(?:[\s.,]\d+)*\s*(k|ming|mln)?"
+    r"(?!\s*(?:\$|usd|dollar|доллар|eur|euro|yevro|евро|rub|rubl|рубл|€|₽)\s*$)(?:\s+.+)?$"
+)
 
+@transaction_router.message(StateFilter(None), F.text.regexp(QUICK_MONEY_RE, flags=2))
+async def handle_quick_money_input(message: Message, state: FSMContext):
     amount, note, t_type = parse_money_input(message.text)
-    if not amount or amount <= 0:
+    if not amount or amount <= 0 or amount > MAX_AMOUNT:
         return
+    if note and len(note) > MAX_NOTE:
+        note = note[:MAX_NOTE]
 
     category = detect_category(note, t_type)
 
     async with async_session_maker() as session:
         wallets = await ensure_default_wallets(session, message.from_user.id, message.from_user.username)
-        # Asosiy hamyon (default) yoki birinchisi
         wallet = next((w for w in wallets if w.is_default), wallets[0])
 
-        if t_type == "income":
-            wallet.balance += amount
-        else:
-            wallet.balance -= amount
+        if not note:
+            # Izohsiz yalang'och son (masalan tasodifan yozilgan PIN yoki telefon raqami) darhol
+            # saqlanmaydi — avval tasdiqlash so'raladi.
+            await state.update_data(
+                amount=amount, transaction_type=t_type, category=category,
+                wallet_id=wallet.id, voice_note=None
+            )
+            type_icon = "🟢 Kirim" if t_type == "income" else "🔴 Chiqim"
+            await message.answer(
+                f"❓ <b>{format_money(amount)}</b> {type_icon.lower()} sifatida "
+                f"<b>{h(wallet.name)}</b> hamyoniga yozilsinmi?\n"
+                f"📂 Kategoriya: {h(category)}\n\n"
+                "<i>Maslahat: izoh bilan yozsangiz (masalan <code>35000 tushlik</code>) darhol saqlanadi.</i>",
+                reply_markup=get_voice_finance_confirmation_keyboard(),
+                parse_mode="HTML"
+            )
+            return
 
         tx = Transaction(
             user_id=message.from_user.id,
@@ -280,57 +314,40 @@ async def handle_quick_money_input(message: Message, state: FSMContext):
             note=note
         )
         session.add(tx)
+        new_balance = await adjust_wallet_balance(session, wallet.id, signed_amount(t_type, amount))
         await session.commit()
-        new_balance = wallet.balance
         wallet_name = wallet.name
 
     type_icon = "🟢 Kirim" if t_type == "income" else "🔴 Chiqim"
     sign = "+" if t_type == "income" else "-"
-    note_line = f"\n📝 <b>Izoh:</b> {note}" if note else ""
+    note_line = f"\n📝 <b>Izoh:</b> {h(note)}" if note else ""
 
     text = (
         f"⚡️ <b>{type_icon} qayd etildi:</b>\n\n"
         f"💵 <b>Miqdor:</b> <code>{sign}{format_money(amount)}</code>\n"
-        f"📂 <b>Kategoriya:</b> {category}\n"
-        f"💳 <b>Hamyon:</b> {wallet_name} (Qoldiq: <code>{format_money(new_balance)}</code>)"
+        f"📂 <b>Kategoriya:</b> {h(category)}\n"
+        f"💳 <b>Hamyon:</b> {h(wallet_name)} (Qoldiq: <code>{format_money(new_balance)}</code>)"
         f"{note_line}"
     )
     await message.answer(text, reply_markup=get_finance_main_keyboard(), parse_mode="HTML")
 
-import os
-import tempfile
-from services.reminder_service.stt import transcribe_voice
+from services.reminder_service.stt import download_and_transcribe
 from services.finance_service.utils import extract_financial_from_text
 from services.finance_service.keyboards import get_voice_finance_confirmation_keyboard
 
-@transaction_router.message(F.voice)
+@transaction_router.message(StateFilter(None, FinanceState.waiting_for_amount), F.voice)
 async def handle_voice_finance_input(message: Message, state: FSMContext):
     """Ovozli xabar orqali xarajat yoki daromadni kiritish"""
-    current_state = await state.get_state()
-    # Agar boshqa biror aniq jarayonda bo'lsa (masalan hamyon nomi kiritish), e'tiborsiz qoldirish
-    if current_state in [FinanceState.waiting_for_wallet_name, FinanceState.waiting_for_set_balance]:
-        return
-
     status_msg = await message.answer(
         "⏳ <i>Ovozingiz tinglanmoqda va tahlil qilinmoqda...</i>",
         parse_mode="HTML"
     )
 
-    with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as temp_ogg:
-        temp_ogg_path = temp_ogg.name
-
-    try:
-        await message.bot.download(message.voice, destination=temp_ogg_path)
-        transcribed_text = await transcribe_voice(temp_ogg_path)
-    finally:
-        if os.path.exists(temp_ogg_path):
-            try:
-                os.remove(temp_ogg_path)
-            except OSError:
-                pass
+    transcribed_text, error = await download_and_transcribe(message)
 
     if not transcribed_text:
         await status_msg.edit_text(
+            f"⚠️ <b>{h(error)}</b>" if error else
             "⚠️ <b>Ovozingizni aniqlab bo'lmadi.</b>\n\n"
             "Iltimos, shovqinsizroq joyda biroz balandroq va aniqroq gapirib ko'ring yoki matn sifatida yozing.",
             reply_markup=get_finance_main_keyboard(),
@@ -344,18 +361,18 @@ async def handle_voice_finance_input(message: Message, state: FSMContext):
         wallets = await ensure_default_wallets(session, message.from_user.id, message.from_user.username)
         wallet = next((w for w in wallets if w.is_default), wallets[0])
 
-    if not amount or amount <= 0:
+    if not amount or amount <= 0 or amount > MAX_AMOUNT:
         # Summa aniqlanmadi, lekin mavzu tushunildi
         await state.set_state(FinanceState.waiting_for_amount)
         await state.update_data(
             transaction_type=t_type,
             category=category,
-            preliminary_note=transcribed_text,
+            preliminary_note=transcribed_text[:MAX_NOTE],
             wallet_id=wallet.id
         )
         await status_msg.edit_text(
-            f"🎙 <b>Ovozingiz:</b> «<i>{transcribed_text}</i>»\n"
-            f"📂 <b>Kategoriya:</b> {category}\n\n"
+            f"🎙 <b>Ovozingiz:</b> «<i>{hc(transcribed_text, 500)}</i>»\n"
+            f"📂 <b>Kategoriya:</b> {h(category)}\n\n"
             "⚠️ <i>Lekin qancha summa ekanligi aniqlanmadi.</i>\n\n"
             "Summani yozing (masalan: <code>35000</code> yoki <code>50k</code>):",
             reply_markup=get_cancel_keyboard(),
@@ -369,7 +386,7 @@ async def handle_voice_finance_input(message: Message, state: FSMContext):
         transaction_type=t_type,
         category=category,
         wallet_id=wallet.id,
-        voice_note=transcribed_text
+        voice_note=transcribed_text[:MAX_NOTE]
     )
 
     type_icon = "🟢 Kirim" if t_type == "income" else "🔴 Chiqim"
@@ -377,11 +394,11 @@ async def handle_voice_finance_input(message: Message, state: FSMContext):
 
     confirm_text = (
         "🎙 <b>Ovozli xabaringiz tushunildi:</b>\n\n"
-        f"🗣 «<i>{transcribed_text}</i>»\n\n"
+        f"🗣 «<i>{hc(transcribed_text, 500)}</i>»\n\n"
         f"💵 <b>Miqdor:</b> <code>{sign}{format_money(amount)}</code>\n"
         f"📊 <b>Turi:</b> {type_icon}\n"
-        f"📂 <b>Kategoriya:</b> {category}\n"
-        f"💳 <b>Hamyon:</b> {wallet.name}\n\n"
+        f"📂 <b>Kategoriya:</b> {h(category)}\n"
+        f"💳 <b>Hamyon:</b> {h(wallet.name)}\n\n"
         "❓ <b>Hamyonga saqlansinmi?</b>"
     )
     await status_msg.edit_text(confirm_text, reply_markup=get_voice_finance_confirmation_keyboard(), parse_mode="HTML")
@@ -399,21 +416,16 @@ async def handle_voice_finance_save(callback: CallbackQuery, state: FSMContext):
 
     user_id = callback.from_user.id
     amount = data["amount"]
-    t_type = data["transaction_type"]
-    wallet_id = data["wallet_id"]
-    category = data["category"]
+    t_type = data.get("transaction_type", "expense")
+    wallet_id = data.get("wallet_id")
+    category = data.get("category") or ("🔄 Boshqa daromad" if t_type == "income" else "🔄 Boshqa xarajat")
     note = data.get("voice_note")
 
     async with async_session_maker() as session:
-        wallet = await session.get(Wallet, wallet_id)
-        if not wallet:
+        wallet = await session.get(Wallet, wallet_id) if wallet_id else None
+        if not wallet or wallet.user_id != user_id:
             wallets = await ensure_default_wallets(session, user_id, callback.from_user.username)
-            wallet = wallets[0]
-
-        if t_type == "income":
-            wallet.balance += amount
-        else:
-            wallet.balance -= amount
+            wallet = next((w for w in wallets if w.is_default), wallets[0])
 
         tx = Transaction(
             user_id=user_id,
@@ -424,18 +436,19 @@ async def handle_voice_finance_save(callback: CallbackQuery, state: FSMContext):
             note=note
         )
         session.add(tx)
+        new_balance = await adjust_wallet_balance(session, wallet.id, signed_amount(t_type, amount))
         await session.commit()
-        new_balance = wallet.balance
         wallet_name = wallet.name
 
     type_icon = "🟢 Kirim" if t_type == "income" else "🔴 Chiqim"
     sign = "+" if t_type == "income" else "-"
+    note_line = f"\n📝 <b>Izoh:</b> «<i>{h(note)}</i>»" if note else ""
 
     success_text = (
         f"✅ <b>{type_icon} muvaffaqiyatli saqlandi!</b>\n\n"
         f"💵 <b>Miqdor:</b> <code>{sign}{format_money(amount)}</code>\n"
-        f"📂 <b>Kategoriya:</b> {category}\n"
-        f"💳 <b>Hamyon:</b> {wallet_name} (Qoldiq: <code>{format_money(new_balance)}</code>)\n"
-        f"📝 <b>Ovoz:</b> «<i>{note}</i>»"
+        f"📂 <b>Kategoriya:</b> {h(category)}\n"
+        f"💳 <b>Hamyon:</b> {h(wallet_name)} (Qoldiq: <code>{format_money(new_balance)}</code>)"
+        f"{note_line}"
     )
     await callback.message.edit_text(success_text, reply_markup=get_finance_main_keyboard(), parse_mode="HTML")
