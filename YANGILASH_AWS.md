@@ -3,6 +3,17 @@
 Bu yo'riqnoma xavfsizlik va xato tuzatishlaridan keyin AWS EC2 serveridagi ishlab turgan botni yangilash uchun.
 Barcha qadamlar qaytariladigan: avval zaxira olinadi, muammo bo'lsa eski versiyaga qaytish mumkin.
 
+## Eng oson yo'l: bitta buyruq
+
+Serverga SSH orqali kiring va quyidagini ishga tushiring. Skript zaxira oladi, yangi kodni o'rnatadi,
+botni avtomatik qayta ishga tushadigan qilib sozlaydi va tekshiradi:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Abdulxadiy/Multiple-Service_bot/main/scripts/deploy_aws.sh | bash
+```
+
+Quyidagi qo'lda bajariladigan qadamlar skript nima qilishini batafsil tushuntiradi.
+
 ## 0. Muhim qoidalar
 
 - **`ENCRYPTION_KEY` ni (yoki `.secret_key` faylini) o'zgartirmang.** U o'zgarsa, seyfdagi barcha parollar ochilmay qoladi.

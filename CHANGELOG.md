@@ -1,6 +1,9 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.9.1 — AWS deploy skripti (2026-11-28)
+- `scripts/deploy_aws.sh`: zaxira, yangilash, systemd/Docker, kunlik zaxira va tekshiruv bitta buyruqda
+
 ## v3.9.0 — Deploy, testlar va hujjatlar (2026-11-28)
 - Ko'p bosqichli Dockerfile, docker-compose xavfsizroq sozlamalar
 - SQLite'dan PostgreSQL'ga barcha jadvallarni ko'chirish skripti
