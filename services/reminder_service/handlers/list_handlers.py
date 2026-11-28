@@ -15,6 +15,7 @@ from services.reminder_service.utils import (
     format_uzbek_datetime,
     to_tashkent
 )
+from utils.text import h, hc
 
 list_router = Router(name="reminder_list_router")
 
@@ -43,7 +44,7 @@ async def handle_list_active(callback: CallbackQuery):
 
     text = f"📌 <b>Faol eslatmalaringiz (jami {len(reminders)} ta):</b>\n\n"
     for idx, r in enumerate(reminders[:10], start=1):
-        content = (r.text or "Ovozli / Rasm eslatma")[:45]
+        content = hc(r.text or "Ovozli / Rasm eslatma", 45)
         time_str = format_uzbek_datetime(r.remind_at)
         text += f"<b>{idx}.</b> ⏰ {time_str}\n    «{content}»\n\n"
 
@@ -78,7 +79,7 @@ async def handle_view_reminder(callback: CallbackQuery):
         time_str = format_uzbek_datetime(reminder.remind_at)
         text = (
             "📌 <b>Eslatma tafsilotlari:</b>\n\n"
-            f"📝 <b>Matn:</b> {reminder.text or 'Ovozli / Rasm'}\n"
+            f"📝 <b>Matn:</b> {hc(reminder.text or 'Ovozli / Rasm', 3000)}\n"
             f"⏰ <b>Vaqti:</b> {time_str}\n"
             f"🔄 <b>Takrorlanish:</b> {repeat_name}\n"
             f"📊 <b>Holati:</b> {status_name}\n"
@@ -134,7 +135,7 @@ async def handle_list_history(callback: CallbackQuery):
     )
 
     for idx, r in enumerate(completed[:10], start=1):
-        content = (r.text or "Ovozli / Rasm eslatma")[:40]
+        content = hc(r.text or "Ovozli / Rasm eslatma", 40)
         comp_time = format_uzbek_datetime(r.completed_at) if r.completed_at else "Yaqinda"
         # Qolgan kunlar
         days_left = 7

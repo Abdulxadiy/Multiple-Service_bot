@@ -21,6 +21,7 @@ from services.reminder_service.utils import (
     to_tashkent,
     TASHKENT_TZ
 )
+from utils.text import hc
 
 action_router = Router(name="reminder_action_router")
 
@@ -43,7 +44,7 @@ async def handle_reminder_done(callback: CallbackQuery):
 
     updated_text = (
         "✅ <b>Bajarildi deb belgilandi!</b>\n\n"
-        f"📌 <i>«{reminder_text}»</i>\n\n"
+        f"📌 <i>«{hc(reminder_text, 500)}»</i>\n\n"
         "ℹ️ <i>Ushbu eslatma 7 kundan so'ng avtomatik o'chiriladi.\n"
         "Istalgan vaqtda 'Bajarilganlar tarixi' bo'limidan qo'lda ham o'chirishingiz mumkin.</i>"
     )
@@ -122,7 +123,7 @@ async def handle_snooze_preset(callback: CallbackQuery):
 
     updated_text = (
         "⏰ <b>Eslatma keyinga qoldirildi:</b>\n\n"
-        f"📌 <i>«{reminder_text}»</i>\n\n"
+        f"📌 <i>«{hc(reminder_text, 500)}»</i>\n\n"
         f"📅 <b>Yangi eslatish vaqti:</b> {format_uzbek_datetime(target_dt)}\n"
         "🔔 <i>Vaqti kelganda yana bildirishnoma yuboriladi.</i>"
     )
@@ -181,7 +182,7 @@ async def process_custom_snooze_text(message: Message, state: FSMContext):
     await state.clear()
     confirm_text = (
         "⏰ <b>Eslatma keyinga qoldirildi:</b>\n\n"
-        f"📌 <i>«{reminder_text}»</i>\n\n"
+        f"📌 <i>«{hc(reminder_text, 500)}»</i>\n\n"
         f"📅 <b>Yangi vaqt:</b> {format_uzbek_datetime(target_dt)}\n"
         "🔔 <i>Belgilangan vaqtda bot sizga eslatadi.</i>"
     )
