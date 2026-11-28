@@ -80,6 +80,13 @@
       </div>
     </div>
 
+    <div v-if="isFallback" class="p-3 rounded-2xl bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300 text-xs">
+      ⚠️ Markaziy bank serveriga ulanib bo'lmadi. Ko'rsatilgan kurslar taxminiy, haqiqiy kursdan farq qilishi mumkin.
+    </div>
+    <div v-if="errorMsg" class="p-3 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs">
+      {{ errorMsg }}
+    </div>
+
     <!-- Live Rates Table -->
     <div class="space-y-2">
       <div class="flex items-center justify-between px-1">
@@ -136,6 +143,8 @@ import { telegram } from '../services/telegram';
 const rates = ref([]);
 const lastUpdated = ref('');
 const loading = ref(false);
+const isFallback = ref(false);
+const errorMsg = ref('');
 
 const amount = ref(100);
 const fromCcy = ref('USD');
@@ -154,24 +163,33 @@ async function loadRates() {
     const res = await api.getCurrencyRates();
     rates.value = res.rates;
     lastUpdated.value = res.last_updated;
+    isFallback.value = Boolean(res.is_fallback);
+    errorMsg.value = '';
   } catch (err) {
-    // ignore
+    errorMsg.value = err.message || 'Kurslarni yuklab bo\'lmadi';
   } finally {
     loading.value = false;
   }
 }
 
+let calcSeq = 0;
 async function calculate() {
-  if (!amount.value || amount.value < 0) {
+  const a = Number(amount.value);
+  if (!Number.isFinite(a) || a <= 0) {
     result.value = 0;
     return;
   }
+  // Eski (sekin) javob yangisini bosib ketmasligi uchun
+  const seq = ++calcSeq;
   try {
-    const res = await api.convertCurrency(fromCcy.value, toCcy.value, amount.value);
+    const res = await api.convertCurrency(fromCcy.value, toCcy.value, a);
+    if (seq !== calcSeq) return;
     result.value = res.result;
     rateInfo.value = res.rate;
   } catch (err) {
-    // ignore
+    if (seq !== calcSeq) return;
+    result.value = null;
+    errorMsg.value = err.message || 'Hisoblashda xatolik';
   }
 }
 
