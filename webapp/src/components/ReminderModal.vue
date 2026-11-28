@@ -13,6 +13,7 @@
         <label class="block text-xs font-medium text-tg-hint mb-1">Eslatma matni</label>
         <textarea
           v-model="form.text"
+          maxlength="2000"
           rows="3"
           placeholder="Nima haqida eslatish kerak? Masalan: Shifokor qabuli, Kitob o'qish..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 border border-transparent focus:border-tg-button focus:outline-none resize-none"
@@ -65,7 +66,7 @@
       <button
         type="button"
         @click="onSubmit"
-        :disabled="loading || !form.text || !form.remind_at"
+        :disabled="loading || !form.text.trim() || !form.remind_at"
         class="w-full py-3.5 bg-tg-button text-tg-buttonText rounded-2xl font-bold text-sm shadow-lg shadow-blue-500/20 active:scale-95 disabled:opacity-50 transition-all"
       >
         {{ loading ? 'Yaratilmoqda...' : 'Eslatma saqlash' }}
@@ -125,6 +126,17 @@ function formatDatetimeLocal(date) {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
+function withOffset(local) {
+  const d = new Date(local);
+  if (!local || Number.isNaN(d.getTime())) return local;
+  const off = -d.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const abs = Math.abs(off);
+  const pad = (n) => String(n).padStart(2, '0');
+  const base = local.length === 16 ? `${local}:00` : local.slice(0, 19);
+  return `${base}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
 function applyPreset(p) {
   telegram.haptic.impact('light');
   const d = new Date();
@@ -143,6 +155,12 @@ function close() {
 
 function onSubmit() {
   telegram.haptic.impact('medium');
-  emit('submit', { ...form.value });
+  // datetime-local qiymatiga qurilmaning vaqt mintaqasini qo'shamiz,
+  // aks holda server uni Toshkent vaqti deb hisoblaydi
+  emit('submit', {
+    text: form.value.text.trim(),
+    remind_at: withOffset(form.value.remind_at),
+    repeat_type: form.value.repeat_type
+  });
 }
 </script>

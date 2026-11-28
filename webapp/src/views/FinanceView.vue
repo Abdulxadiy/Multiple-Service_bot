@@ -151,6 +151,7 @@
         <h3 class="text-base font-bold text-tg-text mb-3">Yangi hamyon qo'shish</h3>
         <input
           v-model="newWalletName"
+            maxlength="50"
           type="text"
           placeholder="Masalan: 🏦 Jamg'arma, 💵 Dollar..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 mb-3 border border-transparent focus:border-tg-button focus:outline-none"
@@ -188,7 +189,7 @@ const props = defineProps({
   categoryBreakdown: Array
 });
 
-const emit = defineEmits(['open-tx', 'edit-tx', 'refresh-wallets']);
+const emit = defineEmits(['open-tx', 'edit-tx', 'refresh-wallets', 'notify']);
 
 const transactions = ref([]);
 const loading = ref(false);
@@ -222,7 +223,7 @@ async function loadTransactions() {
     if (selectedWalletId.value) params.wallet_id = selectedWalletId.value;
     transactions.value = await api.getTransactions(params);
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   } finally {
     loading.value = false;
   }
@@ -241,14 +242,14 @@ function selectPeriod(p) {
 async function createWallet() {
   if (!newWalletName.value) return;
   try {
-    await api.createWallet(newWalletName.value, newWalletBalance.value || 0);
+    await api.createWallet(newWalletName.value.trim(), Math.round(Number(newWalletBalance.value) || 0));
     showAddWallet.value = false;
     newWalletName.value = '';
     newWalletBalance.value = 0;
     emit('refresh-wallets');
     telegram.haptic.notification('success');
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   }
 }
 

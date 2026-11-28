@@ -122,7 +122,7 @@ async function loadReminders() {
       pendingCount.value = reminders.value.length;
     }
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   } finally {
     loading.value = false;
   }
@@ -141,7 +141,7 @@ async function toggleStatus(r) {
     await api.updateReminderStatus(r.id, newStatus);
     loadReminders();
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   }
 }
 
@@ -152,7 +152,7 @@ async function snooze(id, minutes) {
     emit('notify', `${minutes} daqiqaga kechiktirildi`);
     loadReminders();
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   }
 }
 
@@ -163,7 +163,7 @@ async function deleteReminder(id) {
     loadReminders();
     emit('notify', "Eslatma o'chirildi");
   } catch (err) {
-    // ignore
+    emit('notify', err.message || 'Xatolik yuz berdi');
   }
 }
 
