@@ -68,6 +68,10 @@ else
   docker rm -f multiple_bot_tunnel >/dev/null 2>&1 || true
   (crontab -l 2>/dev/null | grep -v 'server_setup.sh --tunnel-only' || true) | crontab - 2>/dev/null || true
   docker rm -f caddy >/dev/null 2>&1 || true
+  BUSY="$(sudo ss -tlnpH '( sport = :80 or sport = :443 )' 2>/dev/null | grep -oE '"[^"]+"' | sort -u | tr -d '"' | tr '\n' ' ' || true)"
+  if [ -n "$BUSY" ]; then
+    die "80/443 port band: $BUSY. Avval uni tekshiring (masalan: sudo nginx -T | grep -E 'server_name|proxy_pass'), keraksiz bo'lsa: sudo systemctl disable --now nginx — so'ng skriptni qayta ishga tushiring."
+  fi
   docker run -d --name caddy --restart unless-stopped --network host \
     -v caddy_data:/data -v caddy_config:/config \
     caddy:2.8.4 caddy reverse-proxy --from "$DOMAIN" --to 127.0.0.1:8080 >/dev/null
