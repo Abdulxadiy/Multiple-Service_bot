@@ -99,10 +99,12 @@ if [ "$TUNNEL_ONLY" = 0 ]; then
 fi
 
 say "Tekshiruv"
-sleep 5
-curl -fsS http://127.0.0.1:8080/api/health >/dev/null && ok "API ishlayapti (server ichida)"
+for i in $(seq 1 30); do
+  curl -fs http://127.0.0.1:8080/api/health >/dev/null 2>&1 && { ok "API ishlayapti (server ichida)"; break; }
+  sleep 2
+done
 code=""
-for i in $(seq 1 12); do
+for i in $(seq 1 24); do
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$URL/api/health" || true)"
   [ "$code" = "200" ] && break; sleep 5
 done
