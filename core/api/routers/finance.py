@@ -15,7 +15,9 @@ from core.api.schemas import (
 from services.finance_service.utils import (
     ensure_default_finance_categories,
     get_period_boundaries,
-    format_money
+    adjust_wallet_balance,
+    delete_wallet_keep_history,
+    signed_amount,
 )
 from services.finance_service.handlers.menu_handlers import ensure_default_wallets
 
@@ -116,9 +118,12 @@ async def create_wallet(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session)
 ):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Hamyon nomi bo'sh bo'lishi mumkin emas")
     wallet = Wallet(
         user_id=user.telegram_id,
-        name=payload.name.strip(),
+        name=name,
         balance=payload.initial_balance,
         is_default=False
     )
@@ -142,7 +147,10 @@ async def update_wallet(
         raise HTTPException(status_code=404, detail="Hamyon topilmadi")
 
     if payload.name is not None:
-        wallet.name = payload.name.strip()
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Hamyon nomi bo'sh bo'lishi mumkin emas")
+        wallet.name = name
     if payload.balance is not None:
         wallet.balance = payload.balance
 
@@ -173,8 +181,8 @@ async def delete_wallet(
     if (cnt_res.scalar() or 0) <= 1:
         raise HTTPException(status_code=400, detail="Oxirgi hamyonni o'chirib bo'lmaydi")
 
-    await session.delete(wallet)
-    await session.commit()
+    # Tranzaksiyalar tarixi saqlanib qoladi ("O'chirilgan hamyon" deb ko'rinadi)
+    await delete_wallet_keep_history(session, wallet)
     return {"success": True, "message": "Hamyon o'chirildi"}
 
 @router.get("/categories", response_model=List[CategoryResponse])
@@ -199,10 +207,13 @@ async def create_category(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session)
 ):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Kategoriya nomi bo'sh bo'lishi mumkin emas")
     cat = FinanceCategory(
         user_id=user.telegram_id,
         type=payload.type,
-        name=payload.name.strip()
+        name=name
     )
     session.add(cat)
     await session.commit()
@@ -230,7 +241,7 @@ async def delete_category(
 async def get_transactions(
     type: Optional[str] = Query(None, pattern="^(income|expense)$"),
     wallet_id: Optional[int] = Query(None),
-    period: Optional[str] = Query("month"),  # 'today', 'week', 'month', 'all'
+    period: Optional[str] = Query("month", pattern="^(today|week|month|all)$"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
@@ -284,25 +295,27 @@ async def create_transaction(
         target_wallet = w_res.scalar_one_or_none()
 
     if not target_wallet:
+        if wallet_id:
+            raise HTTPException(status_code=400, detail="Tanlangan hamyon topilmadi")
         # Default hamyonni olamiz
         target_wallet = next((w for w in wallets if w.is_default), wallets[0])
         wallet_id = target_wallet.id
 
-    # Balansni yangilash
-    if payload.type == "income":
-        target_wallet.balance += payload.amount
-    else:
-        target_wallet.balance -= payload.amount
+    category = payload.category.strip()
+    if not category:
+        raise HTTPException(status_code=400, detail="Kategoriya bo'sh bo'lishi mumkin emas")
 
     tx = Transaction(
         user_id=user.telegram_id,
         wallet_id=wallet_id,
         type=payload.type,
         amount=payload.amount,
-        category=payload.category.strip(),
-        note=payload.note.strip() if payload.note else None
+        category=category,
+        note=(payload.note.strip() or None) if payload.note else None
     )
     session.add(tx)
+    # Balansni atomik yangilash
+    await adjust_wallet_balance(session, wallet_id, signed_amount(payload.type, payload.amount))
     await session.commit()
     await session.refresh(tx)
 
@@ -332,50 +345,44 @@ async def update_transaction(
     if not tx:
         raise HTTPException(status_code=404, detail="Tranzaksiya topilmadi")
 
-    # Oldingi hamyon
-    w_res = await session.execute(select(Wallet).where(Wallet.id == tx.wallet_id))
-    old_wallet = w_res.scalar_one_or_none()
+    old_wallet_id = tx.wallet_id
+    old_signed = signed_amount(tx.type, tx.amount)
 
     target_wallet_id = payload.wallet_id if payload.wallet_id is not None else tx.wallet_id
+    new_type = payload.type if payload.type is not None else tx.type
     new_amount = payload.amount if payload.amount is not None else tx.amount
 
-    # 1. Oldingi hamyondan eski summani bekor qilamiz
-    if old_wallet:
-        if tx.type == "income":
-            old_wallet.balance -= tx.amount
-        else:
-            old_wallet.balance += tx.amount
-
-    # 2. Yangi hamyonni aniqlaymiz
-    if target_wallet_id != tx.wallet_id:
+    new_wallet = None
+    if target_wallet_id is not None:
         w_new_res = await session.execute(
             select(Wallet).where(Wallet.id == target_wallet_id, Wallet.user_id == user.telegram_id)
         )
         new_wallet = w_new_res.scalar_one_or_none()
         if not new_wallet:
-            raise HTTPException(status_code=400, detail="Tanlangan yangi hamyon topilmadi")
-    else:
-        new_wallet = old_wallet
+            raise HTTPException(status_code=400, detail="Tanlangan hamyon topilmadi")
 
-    # 3. Yangi hamyon balansiga yangi summani hisoblaymiz
-    if new_wallet:
-        if tx.type == "income":
-            new_wallet.balance += new_amount
-        else:
-            new_wallet.balance -= new_amount
+    # 1. Oldingi hamyondan eski summani bekor qilamiz, 2. yangi hamyonga yangi summani qo'shamiz (atomik)
+    if old_wallet_id is not None:
+        await adjust_wallet_balance(session, old_wallet_id, -old_signed)
+    if target_wallet_id is not None:
+        await adjust_wallet_balance(session, target_wallet_id, signed_amount(new_type, new_amount))
 
     tx.wallet_id = target_wallet_id
+    tx.type = new_type
     tx.amount = new_amount
 
     if payload.category is not None:
-        tx.category = payload.category.strip()
+        category = payload.category.strip()
+        if not category:
+            raise HTTPException(status_code=400, detail="Kategoriya bo'sh bo'lishi mumkin emas")
+        tx.category = category
     if payload.note is not None:
-        tx.note = payload.note.strip()
+        tx.note = payload.note.strip() or None
 
     await session.commit()
     await session.refresh(tx)
 
-    w_name = new_wallet.name if new_wallet else "Hamyon"
+    w_name = new_wallet.name if new_wallet else "O'chirilgan hamyon"
     return TransactionResponse(
         id=tx.id,
         wallet_id=tx.wallet_id,
@@ -401,15 +408,9 @@ async def delete_transaction(
     if not tx:
         raise HTTPException(status_code=404, detail="Tranzaksiya topilmadi")
 
-    # Balansni qaytarish
+    # Balansni qaytarish (hamyon hali mavjud bo'lsa)
     if tx.wallet_id:
-        w_res = await session.execute(select(Wallet).where(Wallet.id == tx.wallet_id))
-        wallet = w_res.scalar_one_or_none()
-        if wallet:
-            if tx.type == "income":
-                wallet.balance -= tx.amount
-            else:
-                wallet.balance += tx.amount
+        await adjust_wallet_balance(session, tx.wallet_id, -signed_amount(tx.type, tx.amount))
 
     await session.delete(tx)
     await session.commit()
