@@ -55,13 +55,14 @@ async def create_reminder(
     remind_at_raw = payload.remind_at.strip()
     target_dt = None
 
-    # 1. ISO format tekshiruvi (masalan: 2026-11-24T18:00)
+    # 1. ISO format tekshiruvi (masalan: 2026-11-24T18:00 yoki 2026-11-24T18:00+05:00).
+    #    Vaqt mintaqasi ko'rsatilmasa, Toshkent vaqti deb olinadi.
     try:
-        parsed_iso = datetime.fromisoformat(remind_at_raw)
+        parsed_iso = datetime.fromisoformat(remind_at_raw.replace("Z", "+00:00"))
         if parsed_iso.tzinfo is None:
             parsed_iso = parsed_iso.replace(tzinfo=TASHKENT_TZ)
         target_dt = to_utc(parsed_iso)
-    except Exception:
+    except ValueError:
         # 2. Matnli parsing (masalan: '15 daqiqa', 'ertaga 09:00')
         parsed_text = parse_time_input(remind_at_raw)
         if parsed_text:
@@ -72,10 +73,19 @@ async def create_reminder(
             status_code=400,
             detail="Vaqt formati noto'g'ri. Masalan: '2026-11-24T18:00' yoki 'ertaga 09:00'."
         )
+    now = datetime.now(timezone.utc)
+    if target_dt < now - timedelta(minutes=1):
+        raise HTTPException(status_code=400, detail="Eslatma vaqti o'tib ketgan. Kelajakdagi vaqtni tanlang.")
+    if target_dt > now + timedelta(days=366 * 5):
+        raise HTTPException(status_code=400, detail="Eslatma vaqti juda uzoq (5 yildan ko'p).")
+
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Eslatma matni bo'sh bo'lishi mumkin emas.")
 
     reminder = Reminder(
         user_id=user.telegram_id,
-        text=payload.text.strip(),
+        text=text,
         media_type="text",
         remind_at=target_dt,
         repeat_type=payload.repeat_type,

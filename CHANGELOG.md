@@ -1,6 +1,12 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.6.0 — Eslatmalar (2026-11-28)
+- Takrorlanuvchi eslatmalar o'tib ketgan vaqtlar uchun spam yubormaydi, oylar kalendar bo'yicha
+- Doimiy Telegram xatolarida cheksiz qayta urinish to'xtatildi
+- Ovozli xabarlar uchun uzunlik va hajm cheklovi
+- Vaqt mintaqasi to'g'ri hisoblanadi
+
 ## v3.5.0 — Moliya moduli (2026-11-28)
 - Hamyon balanslari atomik yangilanadi (yo'qolgan yangilanishlar yo'q)
 - Hamyon o'chirilganda tranzaksiyalar tarixi saqlanadi
