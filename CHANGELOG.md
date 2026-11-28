@@ -1,0 +1,11 @@
+# O'zgarishlar tarixi (Changelog)
+Format: [Semantic Versioning](https://semver.org/lang/uz/).
+
+## v3.2.1 — Shoshilinch xavfsizlik tuzatishlari (2026-11-28)
+- Mini App orqali serverdagi fayllarni (.env, bot.db, .secret_key) o'qish zaifligi yopildi
+- Telegram initData tekshiruvi kuchaytirildi, dev-rejim productionda o'chirildi
+- GROQ_API_KEY sozlamasi qo'shildi (ovozli funksiyalar qayta ishlaydi)
+- Telegram HTML xabarlari uchun escape yordamchilari
+
+## v3.2.0
+- Bulutli deploy (Render, Koyeb, Cloudflare tunnel) va Telegram Mini App.

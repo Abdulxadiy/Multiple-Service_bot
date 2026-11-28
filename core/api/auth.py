@@ -1,16 +1,20 @@
 import hmac
 import hashlib
 import json
+import logging
 import time
-from urllib.parse import parse_qsl, unquote
+from urllib.parse import parse_qsl
 from typing import Optional
 from fastapi import Header, HTTPException, Depends, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config.settings import settings
 from core.database.session import async_session_maker
 from core.database.models import User
+
+logger = logging.getLogger("api.auth")
 
 async def get_db_session():
     """FastAPI uchun async session dependency"""
@@ -26,6 +30,10 @@ def validate_telegram_init_data(init_data: str, bot_token: str) -> dict:
     """
     if not init_data:
         raise ValueError("init_data bo'sh")
+    if len(init_data) > 4096:
+        raise ValueError("init_data juda uzun")
+    if not bot_token:
+        raise ValueError("BOT_TOKEN sozlanmagan")
 
     # QSL orqali parametrlarni ajratib olamiz
     parsed_data = dict(parse_qsl(init_data, keep_blank_values=True))
@@ -44,9 +52,13 @@ def validate_telegram_init_data(init_data: str, bot_token: str) -> dict:
     if not hmac.compare_digest(calculated_hash, received_hash):
         raise ValueError("Hash mos kelmadi (soxta so'rov)")
 
-    # Auth date tekshiruvi (masalan, 24 soat)
-    auth_date = int(parsed_data.get("auth_date", 0))
-    if settings.ENVIRONMENT == "production" and (time.time() - auth_date > 86400 * 3): # 3 kunlik ruxsat
+    # Auth date tekshiruvi: eski (o'g'irlangan) initData bilan qayta foydalanishni cheklash
+    try:
+        auth_date = int(parsed_data.get("auth_date", 0))
+    except ValueError:
+        raise ValueError("auth_date yaroqsiz")
+    age = time.time() - auth_date
+    if auth_date <= 0 or age > settings.INIT_DATA_MAX_AGE or age < -300:
         raise ValueError("init_data muddati tugagan")
 
     user_raw = parsed_data.get("user")
@@ -72,8 +84,8 @@ async def get_current_user(
     if not init_data and authorization and authorization.startswith("Bearer "):
         init_data = authorization[7:].strip()
 
-    # Dasturlash / test muhitida qulaylik uchun (dev mode)
-    if settings.ENVIRONMENT == "development" and not init_data:
+    # Dasturlash / test muhitida qulaylik uchun (dev mode). Productionda HECH QACHON ishlamaydi.
+    if not settings.is_production and not init_data:
         # Dev rejimida test foydalanuvchisi
         dev_id = 99999999
         result = await session.execute(select(User).where(User.telegram_id == dev_id))
@@ -93,14 +105,17 @@ async def get_current_user(
 
     try:
         tg_user = validate_telegram_init_data(init_data, settings.BOT_TOKEN)
+        telegram_id = int(tg_user["id"])
     except Exception as e:
+        logger.info("Mini App autentifikatsiyasi rad etildi: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Telegram autentifikatsiyasi xatosi: {str(e)}"
+            detail="Telegram autentifikatsiyasi muvaffaqiyatsiz. Mini App ni Telegram ichidan qayta oching."
         )
 
-    telegram_id = int(tg_user["id"])
     username = tg_user.get("username")
+    if username is not None:
+        username = str(username)[:255]
 
     result = await session.execute(select(User).where(User.telegram_id == telegram_id))
     user = result.scalar_one_or_none()
@@ -109,7 +124,13 @@ async def get_current_user(
         # Yangi foydalanuvchi bo'lsa avtomatik ro'yxatga olish
         user = User(telegram_id=telegram_id, username=username)
         session.add(user)
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:
+            # Parallel so'rov allaqachon yaratgan
+            await session.rollback()
+            result = await session.execute(select(User).where(User.telegram_id == telegram_id))
+            user = result.scalar_one()
         await session.refresh(user)
     elif user.username != username:
         user.username = username
