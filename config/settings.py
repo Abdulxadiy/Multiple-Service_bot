@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     AUTO_DELETE_MINUTES: int = 20
     ENVIRONMENT: str = "production"
 
+    # Ovozni matnga o'girish (ixtiyoriy). Bo'sh bo'lsa Google STT ishlatiladi.
+    GROQ_API_KEY: str = ""
+
+    # FSM holatlarini saqlash (ixtiyoriy). Masalan: redis://localhost:6379/0
+    # Bo'sh bo'lsa xotirada saqlanadi (restartda foydalanuvchi jarayonlari bekor bo'ladi).
+    REDIS_URL: str = ""
+
     # Database Pool sozlamalari (PostgreSQL uchun)
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
@@ -24,12 +31,15 @@ class Settings(BaseSettings):
     RATE_LIMIT_DELAY: float = 0.5  # Xabarlar oralig'i (soniya)
     MAX_PIN_ATTEMPTS: int = 5       # Ketma-ket xato urinishlar limiti
     PIN_LOCKOUT_MINUTES: int = 10   # Bloklanish vaqti (daqiqa)
+    VAULT_SESSION_MINUTES: int = 15  # PIN kiritilgandan keyin seyf ochiq turadigan vaqt
+    INIT_DATA_MAX_AGE: int = 86400   # Mini App initData amal qilish muddati (soniya)
+    MAX_VOICE_SECONDS: int = 180     # Qabul qilinadigan ovozli xabarning maksimal davomiyligi
 
     # Mini App va API sozlamalari
     MINI_APP_URL: str = ""
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8080
-    API_CORS_ORIGINS: str = "*"
+    API_CORS_ORIGINS: str = ""  # vergul bilan: https://a.com,https://b.com (bo'sh = faqat o'z domeni)
 
     model_config = SettingsConfigDict(
         env_file=f"{BASE_DIR}/.env",
@@ -87,24 +97,60 @@ class Settings(BaseSettings):
             return v.replace("sqlite://", "sqlite+aiosqlite://", 1)
         return v
 
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() not in ("development", "dev", "local", "test")
+
     def get_encryption_key(self) -> bytes:
-        if self.ENCRYPTION_KEY:
-            return self.ENCRYPTION_KEY.strip().encode()
+        """Fernet shifrlash kalitini qaytaradi.
 
-        # Agar .env da kalit bo'lmasa, .secret_key faylidan tekshiramiz
-        key_file = BASE_DIR / ".secret_key"
-        if key_file.exists():
-            key = key_file.read_bytes().strip()
-            if key:
-                return key
+        Tartib: 1) ENCRYPTION_KEY muhit o'zgaruvchisi, 2) .secret_key fayli,
+        3) faqat development rejimida yangi kalit yaratiladi.
+        Productionda kalit topilmasa bot ishga tushmaydi — aks holda yangi kalit
+        yaratilib, eski parollar abadiy ochilmay qolardi.
+        """
+        global _cached_key
+        if _cached_key is not None:
+            return _cached_key
 
-        # Agar umuman kalit bo'lmasa, yangi yaratiladi (faqat birinchi lokal ishga tushish uchun)
-        new_key = Fernet.generate_key()
-        key_file.write_bytes(new_key)
-        logger.warning(
-            "⚠️ Yangi ENCRYPTION_KEY generatsiya qilindi va .secret_key fayliga saqlandi. "
-            "Productionda ushbu kalitni .env fayliga ENCRYPTION_KEY qilib ko'chirish shart!"
-        )
-        return new_key
+        key: bytes | None = None
+        if self.ENCRYPTION_KEY and self.ENCRYPTION_KEY.strip():
+            key = self.ENCRYPTION_KEY.strip().encode()
+        else:
+            key_file = BASE_DIR / ".secret_key"
+            if key_file.exists():
+                file_key = key_file.read_bytes().strip()
+                if file_key:
+                    key = file_key
+                    if self.is_production:
+                        logger.warning(
+                            "⚠️ ENCRYPTION_KEY .secret_key faylidan o'qildi. Uni ENCRYPTION_KEY muhit "
+                            "o'zgaruvchisiga ko'chirib, faylni serverdan xavfsiz joyga olib qo'ying."
+                        )
+
+        if key is None:
+            if self.is_production:
+                raise RuntimeError(
+                    "ENCRYPTION_KEY topilmadi! Productionda yangi kalit avtomatik yaratilmaydi "
+                    "(aks holda saqlangan parollar ochilmay qoladi). .env ga ENCRYPTION_KEY qo'shing. "
+                    "Yangi kalit: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
+                )
+            key = Fernet.generate_key()
+            (BASE_DIR / ".secret_key").write_bytes(key)
+            logger.warning("⚠️ Development: yangi ENCRYPTION_KEY yaratildi va .secret_key fayliga saqlandi.")
+
+        try:
+            Fernet(key)
+        except Exception as e:
+            raise RuntimeError(
+                "ENCRYPTION_KEY noto'g'ri formatda. U 32 baytli url-safe base64 (44 belgili) "
+                "Fernet kaliti bo'lishi kerak."
+            ) from e
+
+        _cached_key = key
+        return key
+
+
+_cached_key: bytes | None = None
 
 settings = Settings()
