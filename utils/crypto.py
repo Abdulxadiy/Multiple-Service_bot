@@ -89,19 +89,23 @@ def generate_strong_password(length: int = 16) -> str:
     secrets.SystemRandom().shuffle(pwd)
     return "".join(pwd)
 
+_cipher: Fernet | None = None
+
 def get_fernet_cipher() -> Fernet:
-    """Fernet (AES-256) shifrlash vositasini olish"""
-    key = settings.get_encryption_key()
-    return Fernet(key)
+    """Fernet shifrlash vositasini olish (AES-128-CBC + HMAC-SHA256, autentifikatsiyalangan shifrlash)"""
+    global _cipher
+    if _cipher is None:
+        _cipher = Fernet(settings.get_encryption_key())
+    return _cipher
 
 def encrypt_password(plain_password: str) -> str:
-    """Parolni AES-256 orqali bazaga shifrlab yozish"""
+    """Parolni Fernet orqali shifrlab, bazaga yozish uchun tayyorlash"""
     cipher = get_fernet_cipher()
     encrypted_bytes = cipher.encrypt(plain_password.encode("utf-8"))
     return encrypted_bytes.decode("utf-8")
 
 def decrypt_password(encrypted_token: str) -> str:
-    """AES-256 bilan shifrlangan parolni qayta tiklab o'qish"""
+    """Fernet bilan shifrlangan parolni ochish"""
     cipher = get_fernet_cipher()
     decrypted_bytes = cipher.decrypt(encrypted_token.encode("utf-8"))
     return decrypted_bytes.decode("utf-8")
