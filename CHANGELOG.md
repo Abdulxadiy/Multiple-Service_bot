@@ -1,6 +1,12 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.8.0 — Telegram Mini App (2026-11-28)
+- 5-20 belgili PIN'lar ishlaydi, PIN o'rnatish va tiklash oqimlari
+- Seyf 15 daqiqada avtomatik qulflanadi, ochilgan parol 30 soniyada yashiriladi
+- Formalar tekshiruvi, vaqt mintaqasi, xatolik xabarlari
+- Taxminiy valyuta kurslari haqida ogohlantirish
+
 ## v3.7.0 — Valyuta va bot yadrosi (2026-11-28)
 - CBU ishlamasa taxminiy kurslar ogohlantirish bilan ko'rsatiladi
 - /cancel buyrug'i qo'shildi
