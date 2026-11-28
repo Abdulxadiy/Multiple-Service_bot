@@ -247,3 +247,55 @@ def extract_financial_from_text(sentence: str) -> tuple[int | None, str, str, st
 
     category = detect_category(text, t_type)
     return amount, t_type, category, sentence.strip()
+
+
+# ==================== ATOMIK BALANS AMALLARI ====================
+
+def signed_amount(t_type: str, amount: int) -> int:
+    """Kirim -> +amount, chiqim -> -amount"""
+    return amount if t_type == "income" else -amount
+
+
+async def adjust_wallet_balance(session, wallet_id: int | None, delta: int) -> int | None:
+    """Hamyon balansini atomik o'zgartirish (UPDATE ... SET balance = balance + :delta).
+
+    Oddiy `wallet.balance += x` bot va Mini App bir vaqtda yozganda summalarni
+    yo'qotib qo'yishi mumkin (race condition). Yangi balansni qaytaradi.
+    """
+    from sqlalchemy import update
+    from core.database.models import Wallet
+
+    if not wallet_id or not delta:
+        if wallet_id:
+            w = await session.get(Wallet, wallet_id)
+            return w.balance if w else None
+        return None
+    res = await session.execute(
+        update(Wallet)
+        .where(Wallet.id == wallet_id)
+        .values(balance=Wallet.balance + delta)
+        .returning(Wallet.balance)
+    )
+    return res.scalar_one_or_none()
+
+
+async def delete_wallet_keep_history(session, wallet) -> None:
+    """Hamyonni o'chirish: tranzaksiyalar tarixi saqlanadi, asosiy hamyon boshqasiga o'tkaziladi."""
+    from sqlalchemy import update, select
+    from core.database.models import Wallet, Transaction
+
+    await session.execute(
+        update(Transaction).where(Transaction.wallet_id == wallet.id).values(wallet_id=None)
+    )
+    was_default = wallet.is_default
+    user_id = wallet.user_id
+    await session.delete(wallet)
+    await session.flush()
+    if was_default:
+        res = await session.execute(
+            select(Wallet).where(Wallet.user_id == user_id).order_by(Wallet.id.asc()).limit(1)
+        )
+        nxt = res.scalar_one_or_none()
+        if nxt:
+            nxt.is_default = True
+    await session.commit()
