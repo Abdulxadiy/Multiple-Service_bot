@@ -1,5 +1,6 @@
 import re
 from aiogram import Router, F
+from aiogram.filters import StateFilter
 from aiogram.types import CallbackQuery, Message
 from aiogram.fsm.context import FSMContext
 
@@ -16,17 +17,18 @@ from services.currency_service.keyboards import (
     get_cancel_keyboard
 )
 from services.finance_service.utils import format_money
+from utils.text import h
 
 currency_router = Router(name="currency_router")
 
 def build_rates_text(rates: dict) -> str:
     """Markaziy Bank kurslari chiroyli matnini shakllantirish"""
     usd_info = rates.get("USD", {})
-    date_str = usd_info.get("date", "Bugun")
+    date_str = usd_info.get("date") or "—"
 
     text = (
         "🏦 <b>O'zbekiston Respublikasi Markaziy Banki (CBU)</b>\n"
-        f"🗓 <b>Rasmiy valyuta kurslari (Sana: {date_str})</b>\n\n"
+        f"🗓 <b>Rasmiy valyuta kurslari (Sana: {h(date_str)})</b>\n\n"
     )
 
     for ccy in POPULAR_CURRENCIES:
@@ -49,6 +51,9 @@ def build_rates_text(rates: dict) -> str:
         nom_prefix = f"{nominal} " if nominal > 1 else "1 "
         formatted_rate = f"{rate:,.2f}".replace(",", " ")
         text += f"{flag} <b>{nom_prefix}{ccy}</b> = <code>{formatted_rate} so'm</code> ({diff_str})\n"
+
+    if usd_info.get("is_fallback"):
+        text += "\n⚠️ <i>Markaziy Bank serveriga ulanib bo'lmadi. Ko'rsatilgan kurslar taxminiy va eskirgan bo'lishi mumkin.</i>\n"
 
     text += (
         "\n💡 <i>Tezkor hisoblash uchun tugmalardan foydalaning yoki "
@@ -82,13 +87,16 @@ async def handle_currency_preset(callback: CallbackQuery):
     ccy = parts[2]
 
     rates = await fetch_cbu_rates()
-    result_uzs = convert(amount, ccy, "UZS", rates)
+    try:
+        result_uzs = convert(amount, ccy, "UZS", rates)
+    except (KeyError, ZeroDivisionError):
+        await callback.answer("Kurs ma'lumoti hozircha mavjud emas.", show_alert=True)
+        return
 
     flag = CURRENCY_FLAGS.get(ccy, "")
     formatted_uzs = f"{result_uzs:,.2f}".replace(",", " ")
     formatted_amt = f"{int(amount):,}".replace(",", " ")
 
-    msg = f"💱 <b>Natija:</b>\n\n{flag} <b>{formatted_amt} {ccy}</b> = <code>{formatted_uzs} so'm</code>"
     await callback.answer(f"{formatted_amt} {ccy} = {formatted_uzs} so'm", show_alert=True)
 
 @currency_router.callback_query(F.data == "cur:calc")
@@ -103,7 +111,11 @@ async def handle_calc_menu(callback: CallbackQuery):
 @currency_router.callback_query(F.data.startswith("cur_mode:"))
 async def handle_calc_mode_select(callback: CallbackQuery, state: FSMContext):
     mode = callback.data.split(":")[1]
-    from_ccy, to_ccy = mode.split("_")
+    try:
+        from_ccy, to_ccy = mode.split("_")
+    except ValueError:
+        await callback.answer()
+        return
     await callback.answer()
     await state.set_state(CurrencyState.waiting_for_convert_input)
     await state.update_data(from_ccy=from_ccy, to_ccy=to_ccy)
@@ -119,10 +131,14 @@ async def handle_calc_mode_select(callback: CallbackQuery, state: FSMContext):
 
 @currency_router.message(CurrencyState.waiting_for_convert_input, F.text)
 async def process_custom_convert(message: Message, state: FSMContext):
-    clean_text = re.sub(r"[\s,]", "", message.text.strip())
+    clean_text = re.sub(r"\s", "", message.text.strip())
+    if re.fullmatch(r"\d+,\d{1,2}", clean_text):
+        clean_text = clean_text.replace(",", ".")
+    else:
+        clean_text = clean_text.replace(",", "")
     try:
         amount = float(clean_text)
-        if amount <= 0:
+        if not (0 < amount < 1e15):
             raise ValueError
     except ValueError:
         await message.answer(
@@ -137,7 +153,12 @@ async def process_custom_convert(message: Message, state: FSMContext):
     to_ccy = data.get("to_ccy", "UZS")
 
     rates = await fetch_cbu_rates()
-    res = convert(amount, from_ccy, to_ccy, rates)
+    try:
+        res = convert(amount, from_ccy, to_ccy, rates)
+    except (KeyError, ZeroDivisionError):
+        await state.clear()
+        await message.answer("⚠️ Ushbu valyuta kursi hozircha mavjud emas. Keyinroq urinib ko'ring.")
+        return
 
     from_flag = CURRENCY_FLAGS.get(from_ccy, "")
     to_flag = CURRENCY_FLAGS.get(to_ccy, "")
@@ -157,45 +178,48 @@ async def process_custom_convert(message: Message, state: FSMContext):
     )
     await message.answer(result_text, reply_markup=get_calculator_keyboard(), parse_mode="HTML")
 
-# Tezkor matn orqali valyuta hisoblash (masalan: "100$", "50 eur", "5000 rub")
-@currency_router.message(F.text.regexp(r"^(\d+(?:[\s.,]\d+)*)\s*(\$|usd|доллар|eur|yevro|евро|rub|рубл[ья]?|som|so['’`]?m)\b", flags=2))
-async def handle_quick_currency_text(message: Message, state: FSMContext):
-    # Agar boshqa biror FSM holatida bo'lsa xalal bermaymiz
-    if await state.get_state() is not None:
-        return
+# Tezkor matn orqali valyuta hisoblash (masalan: "100$", "50 eur", "5000 rub").
+# Faqat butun xabar "son + valyuta" bo'lsa ishlaydi va faqat hech qanday jarayon bo'lmaganda (StateFilter(None)).
+QUICK_CURRENCY_RE = r"^(\d+(?:[\s,]\d{3})*(?:[.,]\d+)?)\s*(\$|usd|dollar|доллар|€|eur|euro|yevro|евро|₽|rub|rubl|рубл[ья]?)\s*$"
 
+@currency_router.message(StateFilter(None), F.text.regexp(QUICK_CURRENCY_RE, flags=2))
+async def handle_quick_currency_text(message: Message, state: FSMContext):
     text = message.text.lower().strip()
-    match = re.match(r"^(\d+(?:[\s.,]\d+)*)\s*(\$|usd|доллар|eur|yevro|евро|rub|рубл[ья]?|som|so['’`]?m)\b", text)
+    match = re.match(QUICK_CURRENCY_RE, text)
     if not match:
         return
 
     amt_str, symbol = match.groups()
-    amt_str = re.sub(r"[\s,]", "", amt_str)
+    amt_str = re.sub(r"\s", "", amt_str)
+    # "1,5" -> 1.5, "1,000" -> 1000
+    if re.fullmatch(r"\d+,\d{1,2}", amt_str):
+        amt_str = amt_str.replace(",", ".")
+    else:
+        amt_str = amt_str.replace(",", "")
     try:
         amount = float(amt_str)
-        if amount <= 0:
+        if not (0 < amount < 1e15):
             return
     except ValueError:
         return
 
     # Belgini aniqlash
-    if symbol in ["$", "usd", "доллар"]:
+    if symbol in ["$", "usd", "dollar", "доллар"]:
         from_ccy = "USD"
-        to_ccy = "UZS"
-    elif symbol in ["eur", "yevro", "евро"]:
+    elif symbol in ["€", "eur", "euro", "yevro", "евро"]:
         from_ccy = "EUR"
-        to_ccy = "UZS"
-    elif symbol in ["rub", "рубль", "рубля"]:
+    elif symbol in ["₽", "rub", "rubl"] or symbol.startswith("рубл"):
         from_ccy = "RUB"
-        to_ccy = "UZS"
-    elif "so" in symbol:
-        from_ccy = "UZS"
-        to_ccy = "USD"
     else:
         return
+    to_ccy = "UZS"
 
     rates = await fetch_cbu_rates()
-    res = convert(amount, from_ccy, to_ccy, rates)
+    try:
+        res = convert(amount, from_ccy, to_ccy, rates)
+    except (KeyError, ZeroDivisionError):
+        await message.reply("⚠️ Kurs ma'lumoti hozircha mavjud emas.")
+        return
 
     from_flag = CURRENCY_FLAGS.get(from_ccy, "")
     to_flag = CURRENCY_FLAGS.get(to_ccy, "")
