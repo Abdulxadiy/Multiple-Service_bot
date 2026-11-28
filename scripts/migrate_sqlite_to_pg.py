@@ -1,206 +1,136 @@
 """
-SQLite dan PostgreSQL ga ma'lumotlarni xavfsiz ko'chirish (migratsiya) skripti.
-Ushbu skript SQLite dagi 'bot.db' faylidan barcha foydalanuvchilar, kategoriyalar,
-akkauntlar va avto-o'chirish navbatidagi xabarlarni PostgreSQL bazasiga to'liq ko'chirib beradi.
+SQLite dan PostgreSQL ga BARCHA ma'lumotlarni ko'chirish skripti.
+
+Modeldagi barcha jadvallar (foydalanuvchilar, seyf, moliya, eslatmalar, xavfsizlik jadvallari va h.k.)
+bog'liqlik tartibida ko'chiriladi, so'ng PostgreSQL ID ketma-ketliklari (sequence) to'g'rilanadi va
+Alembic versiyasi belgilanadi.
 
 Foydalanish:
     python scripts/migrate_sqlite_to_pg.py --sqlite bot.db --pg-url postgresql://user:pass@host:5432/dbname
-    yoki .env dagi DATABASE_URL dan avtomatik foydalanish:
-    python scripts/migrate_sqlite_to_pg.py
+    yoki .env dagi DATABASE_URL (PostgreSQL) dan foydalanish:
+    python scripts/migrate_sqlite_to_pg.py --sqlite bot.db
+
+Eslatma: ENCRYPTION_KEY o'zgarmasligi shart — parollar shifrlangan holda ko'chiriladi.
 """
 
-import sys
-import os
 import argparse
 import asyncio
-import sqlite3
-from datetime import datetime, timezone
+import sys
 from pathlib import Path
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy import text, select
 
-# Loyiha ildiz papkasini sys.path ga qo'shish
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
-from config.settings import settings
-from core.database.base import Base
-from core.database.models import User, Category, Account, PendingDeletion
+from sqlalchemy import func, select, text  # noqa: E402
+from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
-def parse_sqlite_datetime(val: str | None) -> datetime | None:
-    """SQLite matnli sanasini datetime obyektiga xavfsiz aylantirish"""
-    if not val:
-        return None
-    if isinstance(val, datetime):
-        if val.tzinfo is None:
-            return val.replace(tzinfo=timezone.utc)
-        return val
-    try:
-        # ISO formatni tekshirish
-        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except Exception:
-        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-            try:
-                dt = datetime.strptime(val, fmt)
-                return dt.replace(tzinfo=timezone.utc)
-            except ValueError:
-                pass
-    return datetime.now(timezone.utc)
+from config.settings import settings  # noqa: E402
+from core.database.base import Base  # noqa: E402
+import core.database.models  # noqa: E402,F401  (barcha modellarni ro'yxatga olish)
 
-async def run_migration(sqlite_path: Path, pg_url: str):
+CHUNK = 500
+
+
+def normalize_pg_url(url: str) -> str:
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+asyncpg://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return url
+
+
+def alembic_head() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    cfg = Config(str(BASE_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BASE_DIR / "alembic"))
+    return ScriptDirectory.from_config(cfg).get_current_head()
+
+
+async def migrate(sqlite_path: Path, pg_url: str, force: bool) -> None:
     if not sqlite_path.exists():
-        print(f"❌ Xatolik: SQLite bazasi topilmadi: {sqlite_path}")
-        sys.exit(1)
+        raise SystemExit(f"❌ SQLite fayli topilmadi: {sqlite_path}")
+    if not pg_url.startswith("postgresql+asyncpg://"):
+        raise SystemExit("❌ Maqsad bazasi PostgreSQL bo'lishi kerak (postgresql://...)")
 
-    print(f"📦 1. SQLite baza o'qilmoqda: {sqlite_path}")
-    con = sqlite3.connect(sqlite_path)
-    con.row_factory = sqlite3.Row
-    cur = con.cursor()
+    src = create_async_engine(f"sqlite+aiosqlite:///{sqlite_path}")
+    dst = create_async_engine(pg_url)
 
-    users_rows = cur.execute("SELECT * FROM users").fetchall()
-    categories_rows = cur.execute("SELECT * FROM categories").fetchall()
-    accounts_rows = cur.execute("SELECT * FROM accounts").fetchall()
-    try:
-        pending_rows = cur.execute("SELECT * FROM pending_deletions").fetchall()
-    except Exception:
-        pending_rows = []
-    con.close()
+    async with src.connect() as s:
+        existing = set(
+            r[0] for r in (await s.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))).all()
+        )
 
-    print(f"   - Users topildi: {len(users_rows)} ta")
-    print(f"   - Categories topildi: {len(categories_rows)} ta")
-    print(f"   - Accounts topildi: {len(accounts_rows)} ta")
-    print(f"   - Pending deletions topildi: {len(pending_rows)} ta")
+    async with dst.begin() as d:
+        await d.run_sync(Base.metadata.create_all)
+        users = Base.metadata.tables["users"]
+        count = (await d.execute(select(func.count()).select_from(users))).scalar()
+        if count and not force:
+            raise SystemExit(
+                f"❌ PostgreSQL bazasida allaqachon {count} ta foydalanuvchi bor. "
+                "Ustiga yozish uchun --force bilan ishga tushiring (avval zaxira oling!)."
+            )
+        if count and force:
+            for table in reversed(Base.metadata.sorted_tables):
+                await d.execute(table.delete())
 
-    # PostgreSQL URL tekshiruvi va asyncpg formatiga keltirish
-    if pg_url.startswith("postgres://"):
-        pg_url = pg_url.replace("postgres://", "postgresql+asyncpg://", 1)
-    elif pg_url.startswith("postgresql://") and not pg_url.startswith("postgresql+asyncpg://"):
-        pg_url = pg_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    total = 0
+    for table in Base.metadata.sorted_tables:
+        if table.name not in existing:
+            print(f"  – {table.name}: SQLite da yo'q, o'tkazib yuborildi")
+            continue
+        async with src.connect() as s:
+            src_cols = {
+                r[1] for r in (await s.execute(text(f'PRAGMA table_info("{table.name}")'))).all()
+            }
+            cols = [c for c in table.columns if c.name in src_cols]
+            rows = (await s.execute(select(*cols))).mappings().all()
 
-    print(f"\n🔌 2. PostgreSQL ga ulanmoqda: {pg_url.split('@')[-1] if '@' in pg_url else pg_url}")
-    pg_engine = create_async_engine(pg_url, echo=False)
-    pg_session_maker = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+        async with dst.begin() as d:
+            for i in range(0, len(rows), CHUNK):
+                batch = [dict(r) for r in rows[i:i + CHUNK]]
+                if batch:
+                    await d.execute(table.insert(), batch)
+        total += len(rows)
+        print(f"  ✓ {table.name}: {len(rows)} ta yozuv")
 
-    # 1-qadam: PostgreSQL jadvallarini yaratish (agar mavjud bo'lmasa)
-    print("   - PostgreSQL jadvallari tekshirilmoqda / yaratilmoqda...")
-    async with pg_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Integer ID ketma-ketliklarini to'g'rilash (aks holda yangi yozuvlar ID to'qnashuviga uchraydi)
+    async with dst.begin() as d:
+        for table in Base.metadata.sorted_tables:
+            pk = list(table.primary_key.columns)
+            if len(pk) != 1 or not pk[0].autoincrement or pk[0].type.python_type is not int:
+                continue
+            col = pk[0].name
+            seq = (await d.execute(
+                text("SELECT pg_get_serial_sequence(:t, :c)"), {"t": table.name, "c": col}
+            )).scalar()
+            if seq:
+                await d.execute(text(
+                    f'SELECT setval(:seq, COALESCE((SELECT MAX("{col}") FROM "{table.name}"), 0) + 1, false)'
+                ), {"seq": seq})
 
-    # 2-qadam: Ma'lumotlarni ko'chirish
-    async with pg_session_maker() as session:
-        async with session.begin():
-            # a) Users
-            migrated_users = 0
-            for r in users_rows:
-                exists = await session.execute(
-                    select(User).where(User.telegram_id == r["telegram_id"])
-                )
-                if not exists.scalar_one_or_none():
-                    u = User(
-                        telegram_id=r["telegram_id"],
-                        username=r["username"],
-                        pin_hash=r["pin_hash"],
-                        recovery_code_hash=r["recovery_code_hash"],
-                        created_at=parse_sqlite_datetime(r["created_at"])
-                    )
-                    session.add(u)
-                    migrated_users += 1
+        # Alembic versiyasini belgilash (bot ishga tushganda migratsiyani qayta urinmasligi uchun)
+        await d.execute(text(
+            "CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
+        ))
+        await d.execute(text("DELETE FROM alembic_version"))
+        await d.execute(text("INSERT INTO alembic_version (version_num) VALUES (:v)"), {"v": alembic_head()})
 
-            # b) Categories
-            migrated_cats = 0
-            for r in categories_rows:
-                exists = await session.execute(
-                    select(Category).where(Category.id == r["id"])
-                )
-                if not exists.scalar_one_or_none():
-                    c = Category(
-                        id=r["id"],
-                        user_id=r["user_id"],
-                        name=r["name"],
-                        created_at=parse_sqlite_datetime(r["created_at"])
-                    )
-                    session.add(c)
-                    migrated_cats += 1
+    await src.dispose()
+    await dst.dispose()
+    print(f"\n🎉 Tayyor: jami {total} ta yozuv ko'chirildi.")
 
-            # c) Accounts
-            migrated_accs = 0
-            for r in accounts_rows:
-                exists = await session.execute(
-                    select(Account).where(Account.id == r["id"])
-                )
-                if not exists.scalar_one_or_none():
-                    a = Account(
-                        id=r["id"],
-                        category_id=r["category_id"],
-                        user_id=r["user_id"],
-                        title=r["title"],
-                        login=r["login"],
-                        encrypted_password=r["encrypted_password"],
-                        note=r["note"],
-                        created_at=parse_sqlite_datetime(r["created_at"]),
-                        updated_at=parse_sqlite_datetime(r["updated_at"])
-                    )
-                    session.add(a)
-                    migrated_accs += 1
 
-            # d) Pending Deletions
-            migrated_pending = 0
-            for r in pending_rows:
-                p = PendingDeletion(
-                    id=r["id"],
-                    chat_id=r["chat_id"],
-                    message_id=r["message_id"],
-                    delete_at=parse_sqlite_datetime(r["delete_at"])
-                )
-                session.add(p)
-                migrated_pending += 1
-
-        # 3-qadam: PostgreSQL autoincrement sequence larini eng katta id ga sinxronlash
-        print("\n🔄 3. PostgreSQL sequence (ID sanagichlari) sinxronlashtirilmoqda...")
-        async with session.begin():
-            for tbl, seq in [
-                ("categories", "categories_id_seq"),
-                ("accounts", "accounts_id_seq"),
-                ("pending_deletions", "pending_deletions_id_seq")
-            ]:
-                try:
-                    res = await session.execute(text(f"SELECT COALESCE(MAX(id), 0) FROM {tbl}"))
-                    max_id = res.scalar() or 0
-                    if max_id > 0:
-                        await session.execute(text(f"SELECT setval('{seq}', {max_id})"))
-                        print(f"   - {seq} -> {max_id} ga o'rnatildi")
-                except Exception as seq_err:
-                    print(f"   ⚠️ Sequence {seq} ogohlantirish: {seq_err}")
-
-    await pg_engine.dispose()
-
-    print("\n" + "=" * 50)
-    print("🎉 MIGRATSIYA MUVAFFAQIYATLI YAKUNLANDI!")
-    print(f"   ✅ Users ko'chirildi: {migrated_users} ta")
-    print(f"   ✅ Categories ko'chirildi: {migrated_cats} ta")
-    print(f"   ✅ Accounts ko'chirildi: {migrated_accs} ta")
-    print(f"   ✅ Pending deletions: {migrated_pending} ta")
-    print("=" * 50)
-
-def main():
-    parser = argparse.ArgumentParser(description="SQLite bazasini PostgreSQL ga ko'chirish vositasi")
-    parser.add_argument("--sqlite", default=str(BASE_DIR / "bot.db"), help="SQLite db fayli yo'li (standart: bot.db)")
-    parser.add_argument("--pg-url", default=None, help="PostgreSQL ulanish URL manzili (standart: .env dagi DATABASE_URL)")
-
+def main() -> None:
+    parser = argparse.ArgumentParser(description="SQLite → PostgreSQL migratsiyasi")
+    parser.add_argument("--sqlite", default=str(BASE_DIR / "bot.db"), help="SQLite fayl yo'li")
+    parser.add_argument("--pg-url", default=None, help="PostgreSQL URL (standart: .env dagi DATABASE_URL)")
+    parser.add_argument("--force", action="store_true", help="Maqsad bazadagi mavjud ma'lumotlarni o'chirib yozish")
     args = parser.parse_args()
-    sqlite_file = Path(args.sqlite)
 
-    pg_url = args.pg_url or settings.DATABASE_URL
-    if "sqlite" in pg_url:
-        print("❌ Xatolik: PostgreSQL URL ko'rsatilmadi!")
-        print("Iltimos, --pg-url parametri orqali yoki .env faylida PostgreSQL manzilini ko'rsating:")
-        print("Masalan: python scripts/migrate_sqlite_to_pg.py --pg-url postgresql://postgres:parol@localhost:5432/botdb")
-        sys.exit(1)
+    pg_url = normalize_pg_url(args.pg_url or settings.DATABASE_URL)
+    asyncio.run(migrate(Path(args.sqlite).resolve(), pg_url, args.force))
 
-    asyncio.run(run_migration(sqlite_file, pg_url))
 
 if __name__ == "__main__":
     main()
