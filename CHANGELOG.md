@@ -1,6 +1,11 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.10.0 — Serverni yakuniy sozlash (2026-11-28)
+- `scripts/server_setup.sh`: 8080 portni yopadi, Cloudflare HTTPS tunnel va MINI_APP_URL ni avtomatik sozlaydi
+- Server qayta yoqilganda tunnel manzili avtomatik yangilanadi
+- PostgreSQL bazasining kunlik zaxirasi (14 kun)
+
 ## v3.9.1 — AWS deploy skripti (2026-11-28)
 - `scripts/deploy_aws.sh`: zaxira, yangilash, systemd/Docker, kunlik zaxira va tekshiruv bitta buyruqda
 

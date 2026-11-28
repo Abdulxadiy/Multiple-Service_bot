@@ -12,6 +12,12 @@ botni avtomatik qayta ishga tushadigan qilib sozlaydi va tekshiradi:
 curl -fsSL https://raw.githubusercontent.com/Abdulxadiy/Multiple-Service_bot/main/scripts/deploy_aws.sh | bash
 ```
 
+Keyin (Docker bo'lsa) Mini App, HTTPS tunnel va kunlik zaxirani yoqish uchun:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Abdulxadiy/Multiple-Service_bot/main/scripts/server_setup.sh | bash
+```
+
 Quyidagi qo'lda bajariladigan qadamlar skript nima qilishini batafsil tushuntiradi.
 
 ## 0. Muhim qoidalar
