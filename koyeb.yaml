@@ -19,6 +19,11 @@ services:
           port: 8080
     env:
       - key: BOT_TOKEN
-        value: ""
+        secret: BOT_TOKEN
       - key: ENVIRONMENT
         value: "production"
+      # Quyidagilarni Koyeb Secrets orqali kiriting (qiymatni bu faylga yozmang!)
+      - key: ENCRYPTION_KEY
+        secret: ENCRYPTION_KEY
+      - key: DATABASE_URL
+        secret: DATABASE_URL

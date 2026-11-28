@@ -10,8 +10,10 @@ services:
     envVars:
       - key: BOT_TOKEN
         sync: false
+      # Fernet kaliti bo'lishi shart (generateValue mos emas). Qo'lda kiriting:
+      # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
       - key: ENCRYPTION_KEY
-        generateValue: true
+        sync: false
       - key: ENVIRONMENT
         value: production
       - key: AUTO_DELETE_MINUTES
