@@ -32,10 +32,22 @@ async function request(endpoint, options = {}) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const message = errorData.detail || 'So\'rovni bajarishda xatolik yuz berdi';
-    throw new Error(message);
+    let message = errorData.detail;
+    if (Array.isArray(message)) {
+      message = 'Kiritilgan ma\'lumotlar noto\'g\'ri';
+    } else if (typeof message !== 'string' || !message) {
+      message = 'So\'rovni bajarishda xatolik yuz berdi';
+    }
+    const err = new Error(message);
+    err.status = response.status;
+    if (response.status === 403 && endpoint.startsWith('/vault')) {
+      // Vault sessiyasi tugagan — tokenni tozalaymiz
+      setVaultToken('');
+    }
+    throw err;
   }
 
+  if (response.status === 204) return null;
   return response.json();
 }
 
@@ -82,6 +94,8 @@ export const api = {
   }),
 
   // Vault
+  getVaultStatus: () => request('/vault/status'),
+  lockVault: () => request('/vault/lock', { method: 'POST' }),
   verifyVaultPin: (pin) => request('/vault/verify-pin', {
     method: 'POST',
     body: JSON.stringify({ pin })
