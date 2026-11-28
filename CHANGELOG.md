@@ -1,6 +1,12 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.3.0 — Ma'lumotlar bazasi migratsiyalari (2026-11-28)
+- Alembic migratsiyalari bot ishga tushganda avtomatik bajariladi, mavjud baza avtomatik belgilanadi
+- SQLite'da FOREIGN KEY yoqildi
+- Barcha vaqtlar UTC bilan bir xil saqlanadi
+- Yangi jadvallar: pin_lockouts, vault_sessions
+
 ## v3.2.1 — Shoshilinch xavfsizlik tuzatishlari (2026-11-28)
 - Mini App orqali serverdagi fayllarni (.env, bot.db, .secret_key) o'qish zaifligi yopildi
 - Telegram initData tekshiruvi kuchaytirildi, dev-rejim productionda o'chirildi
