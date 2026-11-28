@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from sqlalchemy import BigInteger, Integer, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from core.database.base import Base
+from core.database.types import UTCDateTime
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
@@ -13,7 +14,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     pin_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     recovery_code_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
     # Aloqalar
     categories: Mapped[list["Category"]] = relationship(
@@ -43,7 +44,7 @@ class Category(Base):
         BigInteger, ForeignKey("users.telegram_id", ondelete="CASCADE"), index=True, nullable=False
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
     # Aloqalar
     user: Mapped["User"] = relationship("User", back_populates="categories")
@@ -65,9 +66,9 @@ class Account(Base):
     login: Mapped[str | None] = mapped_column(String(255), nullable=True)
     encrypted_password: Mapped[str] = mapped_column(Text, nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+        UTCDateTime(), default=utc_now, onupdate=utc_now
     )
 
     # Aloqalar
@@ -81,7 +82,7 @@ class PendingDeletion(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     message_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    delete_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    delete_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, index=True)
 
 class Reminder(Base):
     """Foydalanuvchilarning eslatmalari va bildirishnomalari"""
@@ -94,12 +95,12 @@ class Reminder(Base):
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     media_type: Mapped[str] = mapped_column(String(20), default="text")  # 'text', 'voice', 'photo'
     media_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    remind_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True, nullable=False)
     repeat_type: Mapped[str] = mapped_column(String(20), default="none")  # 'none', 'daily', 'weekly', 'monthly'
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # 'pending', 'notified', 'completed'
-    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
     # Aloqalar
     user: Mapped["User"] = relationship("User", back_populates="reminders")
@@ -115,12 +116,13 @@ class Wallet(Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)  # masalan: '💳 Karta', '💵 Naqd pul'
     balance: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # so'mda
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
     # Aloqalar
     user: Mapped["User"] = relationship("User", back_populates="wallets")
+    # Hamyon o'chirilganda tranzaksiyalar tarixi saqlanib qoladi (wallet_id -> NULL)
     transactions: Mapped[list["Transaction"]] = relationship(
-        "Transaction", back_populates="wallet", cascade="all, delete-orphan"
+        "Transaction", back_populates="wallet", passive_deletes=True
     )
 
 class Transaction(Base):
@@ -138,7 +140,7 @@ class Transaction(Base):
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # musbat miqdor (so'mda)
     category: Mapped[str] = mapped_column(String(50), nullable=False)  # '🍔 Oziq-ovqat', '🚕 Transport', etc.
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, index=True)
 
     # Aloqalar
     user: Mapped["User"] = relationship("User", back_populates="transactions")
@@ -154,8 +156,31 @@ class FinanceCategory(Base):
     )
     type: Mapped[str] = mapped_column(String(10), nullable=False)  # 'income' yoki 'expense'
     name: Mapped[str] = mapped_column(String(50), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
     # Aloqalar
     user: Mapped["User"] = relationship("User", back_populates="finance_categories")
 
+
+
+class PinLockout(Base):
+    """PIN / tiklash kodi xato urinishlari (bot va Mini App uchun umumiy, restartda yo'qolmaydi)"""
+    __tablename__ = "pin_lockouts"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.telegram_id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
+
+class VaultSession(Base):
+    """Mini App seyf sessiyalari (PIN tasdiqlangandan keyin beriladigan token). Token o'zi emas, SHA-256 xeshi saqlanadi."""
+    __tablename__ = "vault_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.telegram_id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
