@@ -1,6 +1,12 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.7.0 — Valyuta va bot yadrosi (2026-11-28)
+- CBU ishlamasa taxminiy kurslar ogohlantirish bilan ko'rsatiladi
+- /cancel buyrug'i qo'shildi
+- Bot faqat shaxsiy chatlarda ishlaydi
+- Ixtiyoriy Redis FSM saqlash, to'g'ri to'xtatish (graceful shutdown)
+
 ## v3.6.0 — Eslatmalar (2026-11-28)
 - Takrorlanuvchi eslatmalar o'tib ketgan vaqtlar uchun spam yubormaydi, oylar kalendar bo'yicha
 - Doimiy Telegram xatolarida cheksiz qayta urinish to'xtatildi

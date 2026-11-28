@@ -9,6 +9,7 @@ from config.settings import settings
 from core.database.session import init_db, engine
 from core.middlewares.throttling import ThrottlingMiddleware
 from core.middlewares.user_middleware import UserTrackingMiddleware
+from core.middlewares.private_only import PrivateChatOnlyMiddleware
 from core.handlers.base import base_router
 from services.password_manager.router import password_manager_router
 from services.reminder_service.router import reminder_router
@@ -29,17 +30,23 @@ logger = logging.getLogger("main")
 async def main():
     logger.info("Bot tizimi initsializatsiya qilinmoqda...")
 
-    # 1. Shifrlash kalitini tekshirish
-    encryption_key = settings.get_encryption_key()
+    # 1. Shifrlash kalitini tekshirish (kalit topilmasa yoki noto'g'ri bo'lsa productionda ishga tushmaydi)
+    try:
+        settings.get_encryption_key()
+    except RuntimeError as e:
+        logger.critical(str(e))
+        sys.exit(1)
     if not settings.ENCRYPTION_KEY:
         logger.warning(
-            "⚠️  DIQQAT: ENCRYPTION_KEY .env faylida ko'rsatilmagan! "
-            "Serverda (AWS/Docker) ishlaganda ushbu kalitni .env ga kiritish shart, "
-            "aks holda konteyner o'chganda parollar yo'qoladi!"
+            "⚠️  DIQQAT: ENCRYPTION_KEY .env da ko'rsatilmagan (kalit .secret_key faylidan olinmoqda). "
+            "Uni .env ga ko'chirib qo'yish tavsiya etiladi, aks holda konteyner qayta yaratilganda parollar ochilmay qoladi!"
         )
+    if not settings.is_production:
+        logger.warning("⚠️  ENVIRONMENT=%s: development rejimi (Mini App autentifikatsiyasisiz test foydalanuvchi yoqilgan). "
+                       "Serverda ENVIRONMENT=production bo'lishi shart!", settings.ENVIRONMENT)
 
-    # 2. Bazani ishga tushirish (jadvallarni yaratish)
-    logger.info("Ma'lumotlar bazasi jadvallari tekshirilmoqda...")
+    # 2. Bazani ishga tushirish (Alembic migratsiyalari)
+    logger.info("Ma'lumotlar bazasi migratsiyalari tekshirilmoqda...")
     await init_db()
     logger.info("Baza muvaffaqiyatli tayyorlandi.")
 
@@ -61,20 +68,33 @@ async def main():
         token=settings.BOT_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML)
     )
-    dp = Dispatcher()
+    storage = None
+    if settings.REDIS_URL:
+        try:
+            from aiogram.fsm.storage.redis import RedisStorage
+            storage = RedisStorage.from_url(settings.REDIS_URL)
+            logger.info("FSM holatlari Redis da saqlanadi.")
+        except Exception as e:
+            logger.error(f"Redis ga ulanib bo'lmadi, xotira (MemoryStorage) ishlatiladi: {e}")
+            storage = None
+    dp = Dispatcher(storage=storage) if storage else Dispatcher()
 
-    # 4. Middleware larni ro'yxatga olish (Anti-flood + User tracking)
+    # 4. Middleware lar: faqat shaxsiy chat -> Anti-flood -> User tracking
+    dp.message.outer_middleware(PrivateChatOnlyMiddleware())
+    dp.callback_query.outer_middleware(PrivateChatOnlyMiddleware())
     dp.message.middleware(ThrottlingMiddleware())
     dp.callback_query.middleware(ThrottlingMiddleware())
-    dp.message.middleware(UserTrackingMiddleware())
-    dp.callback_query.middleware(UserTrackingMiddleware())
+    user_tracking = UserTrackingMiddleware()
+    dp.message.middleware(user_tracking)
+    dp.callback_query.middleware(user_tracking)
 
-    # 5. Modulli routerlarni ulash
+    # 5. Modulli routerlarni ulash.
+    # Tartib muhim: valyuta routeri ("100$") moliya routerining tezkor kiritishidan ("35000 tushlik") oldin turadi.
     dp.include_router(base_router)
     dp.include_router(password_manager_router)
     dp.include_router(reminder_router)
-    dp.include_router(finance_router)
     dp.include_router(currency_service_router)
+    dp.include_router(finance_router)
 
     # 6. Fondagi xizmatlarni ishga tushirish
     cleaner_task = asyncio.create_task(auto_delete_worker(bot))
@@ -90,7 +110,9 @@ async def main():
         host=settings.API_HOST,
         port=settings.API_PORT,
         log_level="info",
-        access_log=False
+        access_log=False,
+        proxy_headers=True,
+        server_header=False,
     )
     server = uvicorn.Server(server_config)
     api_task = asyncio.create_task(server.serve())
@@ -103,15 +125,21 @@ async def main():
     logger.info("Multiple-Service Bot tayyor va polling rejimida ishga tushmoqda...")
 
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        # drop_pending_updates=False: bot qayta ishga tushganda foydalanuvchi yuborgan xabarlar yo'qolmaydi
+        await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         server.should_exit = True
-        api_task.cancel()
-        cleaner_task.cancel()
-        reminder_task.cancel()
-        keep_alive_task.cancel()
+        for task in (cleaner_task, reminder_task, keep_alive_task):
+            task.cancel()
+        try:
+            await asyncio.wait_for(api_task, timeout=5)
+        except Exception:
+            api_task.cancel()
+        await asyncio.gather(cleaner_task, reminder_task, keep_alive_task, return_exceptions=True)
         await bot.session.close()
+        if storage is not None:
+            await storage.close()
         await engine.dispose()
         logger.info("Bot to'xtatildi.")
 
