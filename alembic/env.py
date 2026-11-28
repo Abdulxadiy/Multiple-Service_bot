@@ -19,8 +19,9 @@ from core.database import models  # Modellar ro'yxatdan o'tishi uchun import
 
 config = context.config
 
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Ilova ichidan (main.py) chaqirilganda logging sozlamalarini buzmaslik uchun
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
@@ -41,7 +42,11 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        render_as_batch=connection.dialect.name == "sqlite",  # SQLite da ALTER TABLE cheklovlari uchun
+    )
     with context.begin_transaction():
         context.run_migrations()
 
