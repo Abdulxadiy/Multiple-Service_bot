@@ -136,3 +136,34 @@ async def transcribe_voice(file_path: str) -> str | None:
                 os.remove(temp_wav_path)
             except OSError:
                 pass
+
+
+async def download_and_transcribe(message) -> tuple[str | None, str | None]:
+    """Telegram ovozli xabarini yuklab olib matnga o'girish.
+
+    Qaytaradi: (matn, xato_xabari). Juda uzun ovozlar rad etiladi
+    (server resurslari va STT limitlarini himoya qilish uchun).
+    """
+    voice = message.voice
+    if voice is None:
+        return None, "Ovozli xabar topilmadi."
+    if voice.duration and voice.duration > settings.MAX_VOICE_SECONDS:
+        return None, f"Ovozli xabar juda uzun. Iltimos, {settings.MAX_VOICE_SECONDS} soniyadan qisqaroq yuboring."
+    if voice.file_size and voice.file_size > 20 * 1024 * 1024:
+        return None, "Ovozli fayl hajmi juda katta (20 MB dan oshmasligi kerak)."
+
+    with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as temp_ogg:
+        temp_ogg_path = temp_ogg.name
+    try:
+        await message.bot.download(voice, destination=temp_ogg_path)
+        text = await transcribe_voice(temp_ogg_path)
+        return (text or None), None
+    except Exception as e:
+        logger.error(f"Ovozli xabarni qayta ishlashda xatolik: {e}")
+        return None, None
+    finally:
+        if os.path.exists(temp_ogg_path):
+            try:
+                os.remove(temp_ogg_path)
+            except OSError:
+                pass
