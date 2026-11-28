@@ -1,6 +1,13 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.4.0 — Parollar seyfi xavfsizligi (2026-11-28)
+- PIN-kod brute-force himoyasi bazada saqlanadi (bot va Mini App uchun umumiy)
+- PIN'ni o'zgartirish va yangi tiklash kodi olish uchun joriy PIN talab qilinadi
+- Mini App seyfi qisqa muddatli sessiya tokeni bilan himoyalangan
+- Boshqa foydalanuvchi kategoriyasiga yozish (IDOR) yopildi
+- Barcha API so'rovlarida uzunlik va qiymat cheklovlari
+
 ## v3.3.0 — Ma'lumotlar bazasi migratsiyalari (2026-11-28)
 - Alembic migratsiyalari bot ishga tushganda avtomatik bajariladi, mavjud baza avtomatik belgilanadi
 - SQLite'da FOREIGN KEY yoqildi

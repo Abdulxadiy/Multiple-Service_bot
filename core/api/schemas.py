@@ -1,5 +1,8 @@
-from typing import Optional, List
+from typing import Optional, List, Literal
 from pydantic import BaseModel, Field
+
+# Pul miqdorlari uchun yuqori chegara (BigInteger va xato kiritishlardan himoya)
+MAX_MONEY = 10**15
 
 # --- User & Auth ---
 class UserProfileResponse(BaseModel):
@@ -12,10 +15,10 @@ class PINVerifyRequest(BaseModel):
 
 class PINSetRequest(BaseModel):
     pin: str = Field(..., min_length=4, max_length=20)
-    current_pin: Optional[str] = None
+    current_pin: Optional[str] = Field(None, max_length=20)
 
 class PINRecoverRequest(BaseModel):
-    recovery_code: str = Field(..., min_length=4, max_length=50)
+    recovery_code: str = Field(..., min_length=4, max_length=20)
     new_pin: str = Field(..., min_length=4, max_length=20)
 
 # --- Finance ---
@@ -27,11 +30,11 @@ class WalletResponse(BaseModel):
 
 class WalletCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=50)
-    initial_balance: int = 0
+    initial_balance: int = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 class WalletUpdateRequest(BaseModel):
-    name: Optional[str] = None
-    balance: Optional[int] = None
+    name: Optional[str] = Field(None, min_length=1, max_length=50)
+    balance: Optional[int] = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
 
 class CategoryResponse(BaseModel):
     id: int
@@ -39,8 +42,8 @@ class CategoryResponse(BaseModel):
     name: str
 
 class CategoryCreateRequest(BaseModel):
-    type: str  # 'income' | 'expense'
-    name: str
+    type: Literal["income", "expense"]
+    name: str = Field(..., min_length=1, max_length=50)
 
 class TransactionResponse(BaseModel):
     id: int
@@ -55,16 +58,17 @@ class TransactionResponse(BaseModel):
 
 class TransactionCreateRequest(BaseModel):
     wallet_id: Optional[int] = None
-    type: str = Field(..., pattern="^(income|expense)$")
-    amount: int = Field(..., gt=0)
-    category: str
-    note: Optional[str] = None
+    type: Literal["income", "expense"]
+    amount: int = Field(..., gt=0, le=MAX_MONEY)
+    category: str = Field(..., min_length=1, max_length=50)
+    note: Optional[str] = Field(None, max_length=255)
 
 class TransactionUpdateRequest(BaseModel):
     wallet_id: Optional[int] = None
-    amount: Optional[int] = Field(None, gt=0)
-    category: Optional[str] = None
-    note: Optional[str] = None
+    type: Optional[Literal["income", "expense"]] = None
+    amount: Optional[int] = Field(None, gt=0, le=MAX_MONEY)
+    category: Optional[str] = Field(None, min_length=1, max_length=50)
+    note: Optional[str] = Field(None, max_length=255)
 
 class CategoryBreakdownItem(BaseModel):
     category: str
@@ -85,7 +89,7 @@ class VaultCategoryResponse(BaseModel):
     account_count: int
 
 class VaultCategoryCreateRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=1, max_length=60)
 
 class VaultAccountSummaryResponse(BaseModel):
     id: int
@@ -107,16 +111,16 @@ class VaultAccountDetailResponse(BaseModel):
 class VaultAccountCreateRequest(BaseModel):
     category_id: int
     title: str = Field(..., min_length=1, max_length=150)
-    login: Optional[str] = None
-    password: str = Field(..., min_length=1)
-    note: Optional[str] = None
+    login: Optional[str] = Field(None, max_length=255)
+    password: str = Field(..., min_length=1, max_length=500)
+    note: Optional[str] = Field(None, max_length=1000)
 
 class VaultAccountUpdateRequest(BaseModel):
     category_id: Optional[int] = None
-    title: Optional[str] = None
-    login: Optional[str] = None
-    password: Optional[str] = None
-    note: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=150)
+    login: Optional[str] = Field(None, max_length=255)
+    password: Optional[str] = Field(None, max_length=500)
+    note: Optional[str] = Field(None, max_length=1000)
 
 class PasswordGenerateRequest(BaseModel):
     length: int = Field(16, ge=8, le=64)
@@ -132,15 +136,15 @@ class ReminderResponse(BaseModel):
     status: str
 
 class ReminderCreateRequest(BaseModel):
-    text: str = Field(..., min_length=1)
-    remind_at: str  # ISO string yoki 'YYYY-MM-DD HH:MM'
-    repeat_type: str = "none"  # 'none', 'daily', 'weekly', 'monthly'
+    text: str = Field(..., min_length=1, max_length=2000)
+    remind_at: str = Field(..., min_length=1, max_length=64)  # ISO string (offset bilan) yoki 'ertaga 09:00'
+    repeat_type: Literal["none", "daily", "weekly", "monthly"] = "none"
 
 class ReminderStatusUpdateRequest(BaseModel):
     status: str = Field(..., pattern="^(pending|completed)$")
 
 class ReminderSnoozeRequest(BaseModel):
-    minutes: int = Field(..., gt=0)
+    minutes: int = Field(..., gt=0, le=60 * 24 * 365)
 
 # --- Currency ---
 class CurrencyRateItem(BaseModel):
@@ -155,11 +159,12 @@ class CurrencyRateItem(BaseModel):
 class CurrencyRatesResponse(BaseModel):
     rates: List[CurrencyRateItem]
     last_updated: str
+    is_fallback: bool = False  # True bo'lsa CBU dan yangi kurs olinmadi (taxminiy qiymatlar)
 
 class CurrencyConvertRequest(BaseModel):
-    from_ccy: str
-    to_ccy: str
-    amount: float
+    from_ccy: str = Field(..., min_length=3, max_length=3)
+    to_ccy: str = Field(..., min_length=3, max_length=3)
+    amount: float = Field(..., ge=0, le=1e15)
 
 class CurrencyConvertResponse(BaseModel):
     from_ccy: str
