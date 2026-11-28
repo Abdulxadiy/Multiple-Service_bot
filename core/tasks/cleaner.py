@@ -28,7 +28,7 @@ async def auto_delete_worker(bot: Bot, check_interval: int = 15) -> None:
         try:
             now = datetime.now(timezone.utc)
             async with async_session_maker() as session:
-                query = select(PendingDeletion).where(PendingDeletion.delete_at <= now)
+                query = select(PendingDeletion).where(PendingDeletion.delete_at <= now).limit(200)
                 result = await session.execute(query)
                 expired_records = result.scalars().all()
 
@@ -51,4 +51,8 @@ async def auto_delete_worker(bot: Bot, check_interval: int = 15) -> None:
         except Exception as e:
             logger.error(f"Avto-o'chirish fondagi vazifasida xatolik: {e}")
 
-        await asyncio.sleep(check_interval)
+        try:
+            await asyncio.sleep(check_interval)
+        except asyncio.CancelledError:
+            logger.info("Avto-o'chirish xizmati to'xtatildi.")
+            break
