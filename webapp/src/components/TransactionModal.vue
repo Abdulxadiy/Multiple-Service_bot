@@ -98,6 +98,7 @@
         <label class="block text-xs font-medium text-tg-hint mb-1">Izoh (ixtiyoriy)</label>
         <input
           v-model="form.note"
+          maxlength="255"
           type="text"
           placeholder="Masalan: Tushlik, taxi..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 border border-transparent focus:border-tg-button focus:outline-none"
@@ -117,7 +118,7 @@
         <button
           type="button"
           @click="onSubmit"
-          :disabled="loading || !form.amount || !form.category"
+          :disabled="loading || !amountValid || !form.category"
           class="flex-1 py-3.5 bg-tg-button text-tg-buttonText rounded-2xl font-bold text-sm shadow-lg shadow-blue-500/20 active:scale-95 disabled:opacity-50 transition-all"
         >
           {{ loading ? 'Saqlanmoqda...' : 'Saqlash' }}
@@ -150,34 +151,64 @@ const form = ref({
   note: ''
 });
 
-watch(() => props.initialData, (newVal) => {
-  if (newVal) {
-    form.value = { ...newVal };
+const MAX_AMOUNT = 1e15;
+
+const filteredCategories = computed(() => {
+  return (props.categories || []).filter(c => c.type === form.value.type);
+});
+
+
+watch(() => [props.isOpen, props.initialData], ([open, data]) => {
+  if (!open) return;
+  if (data) {
+    form.value = {
+      id: data.id,
+      type: data.type || 'expense',
+      amount: data.amount ?? null,
+      wallet_id: data.wallet_id ?? defaultWalletId(),
+      category: data.category || '',
+      note: data.note || ''
+    };
   } else {
     resetForm();
   }
+  ensureCategory();
 }, { immediate: true });
 
+function defaultWalletId() {
+  const w = props.wallets?.find(w => w.is_default) || props.wallets?.[0];
+  return w?.id || null;
+}
+
+// Kategoriya bo'sh bo'lsa, tanlangan turdagi birinchi kategoriyani qo'yamiz
+function ensureCategory() {
+  const list = filteredCategories.value;
+  if (!form.value.category || (list.length && !list.some(c => c.name === form.value.category) && !props.isEdit)) {
+    form.value.category = list[0]?.name || '';
+  }
+}
+
+const amountValid = computed(() => {
+  const a = Number(form.value.amount);
+  return Number.isFinite(a) && Math.round(a) > 0 && a <= MAX_AMOUNT;
+});
+
 function resetForm() {
-  const defaultWallet = props.wallets?.find(w => w.is_default) || props.wallets?.[0];
   form.value = {
     type: 'expense',
     amount: null,
-    wallet_id: defaultWallet?.id || null,
+    wallet_id: defaultWalletId(),
     category: '',
     note: ''
   };
 }
 
-const filteredCategories = computed(() => {
-  return props.categories.filter(c => c.type === form.value.type);
-});
 
 function setType(t) {
   form.value.type = t;
   telegram.haptic.selection();
   const firstCat = filteredCategories.value[0];
-  if (firstCat) form.value.category = firstCat.name;
+  form.value.category = firstCat ? firstCat.name : '';
 }
 
 function addAmount(val) {
@@ -201,7 +232,12 @@ function close() {
 
 function onSubmit() {
   telegram.haptic.impact('medium');
-  emit('submit', { ...form.value });
+  if (!amountValid.value) return;
+  emit('submit', {
+    ...form.value,
+    amount: Math.round(Number(form.value.amount)),
+    note: form.value.note?.trim() || null
+  });
 }
 
 function onDelete() {

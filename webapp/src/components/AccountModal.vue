@@ -28,6 +28,7 @@
         <label class="block text-xs font-medium text-tg-hint mb-1">Xizmat yoki sayt nomi</label>
         <input
           v-model="form.title"
+          maxlength="150"
           type="text"
           placeholder="Masalan: Google, Telegram, Click..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm font-semibold rounded-xl px-3 py-2.5 border border-transparent focus:border-tg-button focus:outline-none"
@@ -40,6 +41,7 @@
         <label class="block text-xs font-medium text-tg-hint mb-1">Login / Email / Telefon</label>
         <input
           v-model="form.login"
+          maxlength="255"
           type="text"
           placeholder="user@example.com yoki +99890..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 border border-transparent focus:border-tg-button focus:outline-none"
@@ -61,10 +63,12 @@
         <div class="relative">
           <input
             v-model="form.password"
+            maxlength="500"
+            autocomplete="new-password"
             :type="showPassword ? 'text' : 'password'"
-            placeholder="Maxfiy parol"
+            :placeholder="isEdit ? 'O\'zgartirmaslik uchun bo\'sh qoldiring' : 'Maxfiy parol'"
             class="w-full bg-tg-secondaryBg text-tg-text text-sm font-mono rounded-xl px-3 py-2.5 pr-10 border border-transparent focus:border-tg-button focus:outline-none"
-            required
+            :required="!isEdit"
           />
           <button
             type="button"
@@ -81,6 +85,7 @@
         <label class="block text-xs font-medium text-tg-hint mb-1">Qo'shimcha eslatma (ixtiyoriy)</label>
         <textarea
           v-model="form.note"
+          maxlength="1000"
           rows="2"
           placeholder="Masalan: Ikki bosqichli kod zaxirasi..."
           class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 border border-transparent focus:border-tg-button focus:outline-none resize-none"
@@ -100,7 +105,7 @@
         <button
           type="button"
           @click="onSubmit"
-          :disabled="loading || !form.title || (!isEdit && !form.password)"
+          :disabled="loading || !form.title.trim() || !form.category_id || (!isEdit && !form.password)"
           class="flex-1 py-3.5 bg-tg-button text-tg-buttonText rounded-2xl font-bold text-sm shadow-lg shadow-blue-500/20 active:scale-95 disabled:opacity-50 transition-all"
         >
           {{ loading ? 'Saqlanmoqda...' : 'Saqlash' }}
@@ -135,9 +140,23 @@ const form = ref({
 
 const showPassword = ref(false);
 
-watch(() => props.initialData, (newVal) => {
-  if (newVal) {
-    form.value = { ...newVal, password: '' };
+// Har safar modal ochilganda forma qaytadan to'ldiriladi (eski ma'lumot qolib ketmasligi uchun)
+watch(() => [props.isOpen, props.initialData], ([open, data]) => {
+  if (!open) {
+    form.value.password = '';
+    showPassword.value = false;
+    return;
+  }
+  if (data) {
+    form.value = {
+      id: data.id,
+      category_id: data.category_id ?? props.categories?.[0]?.id ?? null,
+      title: data.title || '',
+      login: data.login || '',
+      password: '',
+      note: data.note || ''
+    };
+    showPassword.value = false;
   } else {
     resetForm();
   }
@@ -161,7 +180,7 @@ async function generatePassword() {
     form.value.password = res.password;
     showPassword.value = true;
   } catch (err) {
-    // ignore
+    telegram.haptic.notification('error');
   }
 }
 
@@ -171,7 +190,15 @@ function close() {
 
 function onSubmit() {
   telegram.haptic.impact('medium');
-  emit('submit', { ...form.value });
+  const payload = {
+    ...form.value,
+    title: form.value.title.trim(),
+    login: form.value.login?.trim() || null,
+    note: form.value.note?.trim() || null
+  };
+  // Tahrirlashda bo'sh parol — "o'zgartirilmaydi" degani
+  if (props.isEdit && !payload.password) delete payload.password;
+  emit('submit', payload);
 }
 
 function onDelete() {
