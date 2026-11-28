@@ -37,6 +37,7 @@
           @open-tx="openAddTx"
           @edit-tx="openEditTx"
           @refresh-wallets="loadFinanceMeta"
+          @notify="showToast"
         />
 
         <!-- 3. Vault Tab -->
@@ -100,8 +101,10 @@
     <!-- Vault PIN Modal -->
     <VaultPinModal
       :isOpen="vaultPinModalOpen"
+      :hasPin="hasPin"
       @close="vaultPinModalOpen = false"
       @authenticated="onVaultAuthenticated"
+      @pin-set="onPinSet"
     />
 
     <!-- Account Modal -->
@@ -127,7 +130,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { api, getVaultToken } from './services/api';
 import { telegram } from './services/telegram';
 
@@ -165,6 +168,7 @@ const currentTx = ref(null);
 const txLoading = ref(false);
 
 const vaultPinModalOpen = ref(false);
+const hasPin = computed(() => dashboardData.value?.user?.has_pin !== false);
 
 const accountModalOpen = ref(false);
 const accountModalEdit = ref(false);
@@ -205,7 +209,8 @@ function setupBackButton() {
 function switchTab(tabId) {
   telegram.haptic.selection();
   activeTab.value = tabId;
-  if (tabId === 'vault' && !getVaultToken() && dashboardData.value?.user?.has_pin) {
+  // PIN bo'lmasa ham modal ochiladi — u "PIN o'rnatish" rejimida ko'rsatiladi
+  if (tabId === 'vault' && !getVaultToken()) {
     vaultPinModalOpen.value = true;
   }
 }
@@ -312,6 +317,24 @@ function onVaultAuthenticated() {
   }
 }
 
+function onPinSet(value) {
+  if (dashboardData.value?.user) {
+    dashboardData.value.user.has_pin = value;
+  }
+}
+
+// Seyf sessiyasi tugagan bo'lsa (403/409) — qulflab, PIN so'raymiz
+function handleVaultError(err) {
+  if (err && (err.status === 403 || err.status === 409)) {
+    accountModalOpen.value = false;
+    if (vaultViewRef.value) vaultViewRef.value.setUnlocked(false);
+    vaultPinModalOpen.value = true;
+    showToast('Seyf sessiyasi tugadi, PIN-kodni qayta kiriting');
+    return;
+  }
+  showToast(err?.message || 'Xatolik yuz berdi');
+}
+
 function openAddAccount() {
   currentAccount.value = null;
   accountModalEdit.value = false;
@@ -338,7 +361,7 @@ async function handleAccountSubmit(formData) {
     loadVaultCategories();
     if (vaultViewRef.value) vaultViewRef.value.loadAccounts();
   } catch (err) {
-    showToast(err.message);
+    handleVaultError(err);
   } finally {
     accountLoading.value = false;
   }
@@ -353,7 +376,7 @@ async function handleAccountDelete(accId) {
     loadVaultCategories();
     if (vaultViewRef.value) vaultViewRef.value.loadAccounts();
   } catch (err) {
-    showToast(err.message);
+    handleVaultError(err);
   } finally {
     accountLoading.value = false;
   }
@@ -384,12 +407,16 @@ async function completeReminder(id) {
     const res = await api.getDashboard();
     dashboardData.value = res;
     if (remindersViewRef.value) remindersViewRef.value.loadReminders();
-  } catch (e) {}
+  } catch (err) {
+    showToast(err.message || 'Xatolik yuz berdi');
+  }
 }
 
+let toastTimer = null;
 function showToast(msg) {
   toastMessage.value = msg;
-  setTimeout(() => {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     toastMessage.value = '';
   }, 2500);
 }
