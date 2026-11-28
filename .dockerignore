@@ -16,3 +16,9 @@ htmlcov
 .vscode
 *.log
 webapp/node_modules
+.env.*
+*.pem
+*.db-*
+backups
+tests
+webapp/dist
