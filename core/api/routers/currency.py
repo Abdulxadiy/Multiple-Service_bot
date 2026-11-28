@@ -5,7 +5,7 @@ from core.api.schemas import (
     CurrencyConvertRequest, CurrencyConvertResponse
 )
 from services.currency_service.cbu_api import (
-    fetch_cbu_rates, CURRENCY_FLAGS, POPULAR_CURRENCIES, convert
+    fetch_cbu_rates, CURRENCY_FLAGS, POPULAR_CURRENCIES, convert, rates_are_fallback
 )
 
 router = APIRouter(prefix="/currency", tags=["Currency"])
@@ -30,7 +30,7 @@ async def get_currency_rates():
                 flag=CURRENCY_FLAGS.get(ccy, "🏳️")
             ))
 
-    return CurrencyRatesResponse(rates=items, last_updated=last_date)
+    return CurrencyRatesResponse(rates=items, last_updated=last_date, is_fallback=rates_are_fallback(rates_map))
 
 @router.post("/convert", response_model=CurrencyConvertResponse)
 async def convert_currency(payload: CurrencyConvertRequest):
@@ -54,10 +54,8 @@ async def convert_currency(payload: CurrencyConvertRequest):
     try:
         result = convert(amount, from_ccy, to_ccy, rates_map)
         unit_rate = convert(1.0, from_ccy, to_ccy, rates_map)
-    except KeyError:
+    except (KeyError, ZeroDivisionError):
         raise HTTPException(status_code=404, detail="Tanlangan valyutalardan biri topilmadi")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Hisoblashda xatolik: {e}")
 
     return CurrencyConvertResponse(
         from_ccy=from_ccy,
