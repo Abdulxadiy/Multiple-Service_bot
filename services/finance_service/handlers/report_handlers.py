@@ -14,6 +14,7 @@ from services.finance_service.utils import (
     get_period_boundaries
 )
 from services.reminder_service.utils import format_uzbek_datetime
+from utils.text import h, hc
 
 report_router = Router(name="finance_report_router")
 
@@ -29,6 +30,9 @@ async def handle_reports_menu(callback: CallbackQuery):
 @report_router.callback_query(F.data.startswith("fin_rep:"))
 async def handle_period_report(callback: CallbackQuery):
     period = callback.data.split(":")[1]
+    if period not in ("today", "week", "month"):
+        await callback.answer()
+        return
     await callback.answer()
 
     period_names = {
@@ -93,7 +97,7 @@ async def handle_period_report(callback: CallbackQuery):
         text += "📈 <b>Chiqimlar tarkibi (Kategoriyalar):</b>\n"
         for idx, (cat_name, cat_amount) in enumerate(categories, start=1):
             percent = int((cat_amount / total_expense) * 100)
-            text += f"<b>{idx}.</b> {cat_name}: <b>{percent}%</b> (<i>{format_money(cat_amount)}</i>)\n"
+            text += f"<b>{idx}.</b> {h(cat_name)}: <b>{percent}%</b> (<i>{format_money(cat_amount)}</i>)\n"
     elif total_expense == 0 and total_income == 0:
         text += "<i>Ushbu davrda hali hech qanday amal bajarilmagan.</i>\n"
 
@@ -129,8 +133,8 @@ async def handle_transaction_history(callback: CallbackQuery):
             icon = "🟢" if t.type == "income" else "🔴"
             sign = "+" if t.type == "income" else "-"
             date_str = format_uzbek_datetime(t.created_at)
-            note_str = f" - <i>{t.note}</i>" if t.note else ""
-            text += f"{icon} <b>{sign}{format_money(t.amount)}</b> | {t.category}{note_str}\n   🗓 {date_str}\n\n"
+            note_str = f" - <i>{hc(t.note, 120)}</i>" if t.note else ""
+            text += f"{icon} <b>{sign}{format_money(t.amount)}</b> | {h(t.category)}{note_str}\n   🗓 {date_str}\n\n"
 
     from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
     back_kb = InlineKeyboardMarkup(inline_keyboard=[
