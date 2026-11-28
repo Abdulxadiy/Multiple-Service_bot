@@ -1,6 +1,10 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.11.0 — Mini App Telegram ichida (2026-11-28)
+- Bot ishga tushganda chat menyu tugmasini Mini App'ga avtomatik ulaydi (BotFather shart emas)
+- `server_setup.sh`: doimiy HTTPS manzil (Caddy + Let's Encrypt, domensiz sslip.io yoki o'z domeningiz); Cloudflare tunnel `--tunnel` bilan
+
 ## v3.10.0 — Serverni yakuniy sozlash (2026-11-28)
 - `scripts/server_setup.sh`: 8080 portni yopadi, Cloudflare HTTPS tunnel va MINI_APP_URL ni avtomatik sozlaydi
 - Server qayta yoqilganda tunnel manzili avtomatik yangilanadi

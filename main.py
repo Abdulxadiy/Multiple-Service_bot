@@ -25,6 +25,25 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     handlers=[logging.StreamHandler(sys.stdout)]
 )
+async def setup_menu_button(bot: Bot) -> None:
+    """Chat pastidagi menyu tugmasini Mini App'ga ulash (BotFather'da qo'lda sozlash shart emas)."""
+    from aiogram.types import MenuButtonWebApp, MenuButtonCommands, WebAppInfo
+    try:
+        if settings.MINI_APP_URL.startswith("https://"):
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text="📱 Mini App", web_app=WebAppInfo(url=settings.MINI_APP_URL))
+            )
+            logger.info(f"📱 Telegram Mini App faol URL: {settings.MINI_APP_URL} (menyu tugmasi ulandi)")
+        else:
+            await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+            if settings.MINI_APP_URL:
+                logger.warning("MINI_APP_URL https:// bilan boshlanishi kerak — Telegram Mini App faqat HTTPS'da ishlaydi")
+            else:
+                logger.info("ℹ️ MINI_APP_URL belgilanmagan (Mini App tugmasi o'chiq)")
+    except Exception as e:
+        logger.warning(f"Menyu tugmasini sozlab bo'lmadi: {e}")
+
+
 logger = logging.getLogger("main")
 
 async def main():
@@ -117,10 +136,7 @@ async def main():
     server = uvicorn.Server(server_config)
     api_task = asyncio.create_task(server.serve())
     logger.info(f"Mini App API serveri ishga tushdi: http://{settings.API_HOST}:{settings.API_PORT}")
-    if settings.MINI_APP_URL:
-        logger.info(f"📱 Telegram Mini App faol URL: {settings.MINI_APP_URL}")
-    else:
-        logger.info("ℹ️ MINI_APP_URL belgilanmagan (lokal rejim)")
+    await setup_menu_button(bot)
 
     logger.info("Multiple-Service Bot tayyor va polling rejimida ishga tushmoqda...")
 
