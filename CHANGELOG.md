@@ -1,6 +1,12 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.9.0 — Deploy, testlar va hujjatlar (2026-11-28)
+- Ko'p bosqichli Dockerfile, docker-compose xavfsizroq sozlamalar
+- SQLite'dan PostgreSQL'ga barcha jadvallarni ko'chirish skripti
+- 45 ta avtomatik test
+- AWS'da yangilash yo'riqnomasi (YANGILASH_AWS.md)
+
 ## v3.8.0 — Telegram Mini App (2026-11-28)
 - 5-20 belgili PIN'lar ishlaydi, PIN o'rnatish va tiklash oqimlari
 - Seyf 15 daqiqada avtomatik qulflanadi, ochilgan parol 30 soniyada yashiriladi

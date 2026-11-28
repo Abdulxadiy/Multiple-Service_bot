@@ -21,7 +21,7 @@ Ushbu hujjat **Multiple-Service Bot** ga Telegram Mini App qo'shish bo'yicha bar
   - [x] `auth.py`: Telegram `initData` orqali HMAC-SHA256 xavfsiz validatsiya va foydalanuvchini aniqlash.
   - [x] `routers/dashboard.py`: Umumiy holat (balanslar, bugungi eslatmalar, valyutalar, so'nggi amallar).
   - [x] `routers/finance.py`: Hamyonlar, kategoriyalar, tranzaksiyalar (CRUD) va tahliliy hisobotlar.
-  - [x] `routers/vault.py`: PIN tekshirish (rate-limit bilan), kategoriyalar, akkauntlar, parollarni AES-256 bilan shifrlash/ochish.
+  - [x] `routers/vault.py`: PIN tekshirish (rate-limit bilan), kategoriyalar, akkauntlar, parollarni Fernet bilan shifrlash/ochish.
   - [x] `routers/reminders.py`: Faol va bajarilgan eslatmalar ro'yxati, yangi qo'shish, statusni o'zgartirish, snooze.
   - [x] `routers/currency.py`: CBU jonli kurslari va hisoblash konvertori.
 - [x] `main.py` da Bot va API serverini asinxron birgalikda ishga tushirish mexanizmini joriy qilish.
@@ -66,6 +66,6 @@ Ushbu hujjat **Multiple-Service Bot** ga Telegram Mini App qo'shish bo'yicha bar
 ## 🔍 Qayta Tekshiruv Natijasi (Audit)
 Barcha muhim omillar tekshirildi:
 - ✅ **Asia/Tashkent (UTC+5)** vaqt mintaqasi bot va Mini Appda bir xil ishlashi;
-- ✅ **AES-256 (Fernet)** shifrlash va PIN-kod xavfsizligi saqlanishi;
+- ✅ **Fernet** shifrlash va PIN-kod xavfsizligi saqlanishi;
 - ✅ **Baza ma'lumotlari birligi**: Botdagi ovozli buyruqlar ham, Mini Appdagi amallar ham yagona bazada zudlik bilan aks etishi;
 - ✅ **Yengil va mustaqil ishlash**: Mini App statik fayllarini to'g'ridan-to'g'ri FastAPI o'zi tarqatishi mumkin.

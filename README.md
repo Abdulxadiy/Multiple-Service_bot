@@ -12,7 +12,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/Release-v3.8.0-success?style=for-the-badge)](https://github.com/Abdulxadiy/Multiple-Service_bot/releases)
+[![Latest Release](https://img.shields.io/badge/Release-v3.9.0-success?style=for-the-badge)](https://github.com/Abdulxadiy/Multiple-Service_bot/releases)
 
 <p align="center">
   <a href="#-haqida">Haqida</a> •
@@ -42,7 +42,7 @@ Loyiha **Modular Monolith** (modulli monolit) me'morchiligi asosida ishlab chiqi
 
 ### 🔐 1. Login va Parollar Seyfi (Password Vault)
 Parollar va maxfiy ma'lumotlarni bank darajasidagi xavfsizlik bilan saqlash moduli.
-- **AES-256 Shifrlash:** Har bir parol xalqaro **Fernet (AES-256-CBC)** shifrlash standarti bilan bazada saqlanadi.
+- **Shifrlash:** Har bir parol **Fernet** (AES-128-CBC + HMAC-SHA256) standarti bilan shifrlangan holda bazada saqlanadi.
 - **PIN-kod Himoyasi:** Seyfga kirish uchun kamida 4 xonali shaxsiy PIN o'rnatiladi (**SHA-256 + Salt** xeshlangan).
 - **20 Daqiqalik Avto-O'chirish:** Chatda ochilgan maxfiy login va parollar 20 daqiqadan so'ng Telegram chatidan avtomatik o'chiriladi.
 - **Ikki bosqichli PIN tiklash:** Maxfiy 8 xonali tiklash kodi yoki seyfdagi ixtiyoriy bitta ma'lumotni kiritish orqali.
@@ -154,7 +154,7 @@ Loyiha yuqori yuklamalarga chidamli, asinxron va hodisalarga asoslangan (event-d
 | **Migratsiyalar** | Alembic | Baza sxemalarini versiyalash va xavfsiz yangilash |
 | **Nutqni aniqlash (STT)** | Google Speech Recognition & Groq Whisper Large V3 | O'zbek tilidagi ovozli xabarlarni yuqori aniqlikda matnga o'girish |
 | **Audio qayta ishlash** | `ffmpeg` | Telegram OGG Opus formatini 16kHz WAV ga konvertatsiya qilish |
-| **Kriptografiya** | Cryptography (Fernet AES-256) + Hashlib | Parollarni simmetrik shifrlash va PIN kodlarni tuz bilan xeshlash |
+| **Kriptografiya** | Cryptography (Fernet: AES-128-CBC + HMAC) + PBKDF2 | Parollarni simmetrik shifrlash va PIN kodlarni tuz bilan xeshlash |
 | **Sozlamalar va Validatsiya** | Pydantic Settings & Python-Dotenv | Xavfsiz muhit o'zgaruvchilari boshqaruvi |
 | **Konteynerlashtirish** | Docker & Docker Compose | Bir necha soniyada to'liq izolyatsiyalangan serverga ko'tarish |
 
@@ -219,7 +219,7 @@ Multiple-Service_bot/
 │       ├── router.py                # Valyuta routeri
 │       └── states.py                # FSM holatlari
 ├── utils/                           # Kriptografik va xavfsizlik utilitlari
-│   ├── crypto.py                    # AES-256 shifrlash/deshifrlash
+│   ├── crypto.py                    # Fernet shifrlash/deshifrlash
 │   └── security.py                  # PIN xeshlash va tekshirish
 ├── scripts/                         # Ma'muriy skriptlar
 │   ├── backup_db.sh                 # Avtomatik S3 zaxira nusxalash
@@ -312,7 +312,7 @@ docker-compose logs -f bot
 | :--- | :---: | :--- | :--- |
 | `BOT_TOKEN` | **Ha** | *Bo'sh* | Telegram @BotFather dan olingan bot tokeni |
 | `DATABASE_URL` | Yo'q | `sqlite+aiosqlite:///bot.db` | Async database ulanish URL (PostgreSQL yoki SQLite) |
-| `ENCRYPTION_KEY` | **Ha (Prod)** | `.secret_key` dan | Parollarni AES-256 shifrlash kaliti (Fernet 44-belgili) |
+| `ENCRYPTION_KEY` | **Ha (Prod)** | `.secret_key` dan | Parollarni shifrlash kaliti (Fernet, 44 belgi). Productionda MAJBURIY, o'zgartirmang! |
 | `GROQ_API_KEY` | Yo'q | *Bo'sh* | Bepul Groq Whisper Large V3 API kaliti (ixtiyoriy) |
 | `AUTO_DELETE_MINUTES` | Yo'q | `20` | Parollar chatdan necha daqiqada o'chirilishi |
 | `ENVIRONMENT` | Yo'q | `production` | Ishlash muhiti (`production` / `development`) |
@@ -322,15 +322,19 @@ docker-compose logs -f bot
 | `AWS_S3_BACKUP_BUCKET`| Yo'q | *Bo'sh* | Avtomatik zaxira nusxalash uchun AWS S3 bucket nomi |
 | `MINI_APP_URL` | Yo'q | *Bo'sh* | Telegram Mini App ochiladigan URL (ngrok, tunnel, hosting) |
 | `API_HOST` | Yo'q | `0.0.0.0` | FastAPI server qabul qiluvchi IP-manzil |
-| `API_PORT` | Yo'q | `8000` | FastAPI server tinglovchi port raqami |
-| `API_CORS_ORIGINS` | Yo'q | `*` | CORS uchun ruxsat etilgan domenlar |
+| `API_PORT` | Yo'q | `8080` | FastAPI server tinglovchi port raqami (`PORT` bo'lsa o'shani oladi) |
+| `API_CORS_ORIGINS` | Yo'q | *Bo'sh* | CORS uchun domenlar (vergul bilan). Mini App o'sha domendan ochilsa kerak emas |
+| `REDIS_URL` | Yo'q | *Bo'sh* | Berilsa, FSM holatlari Redis'da saqlanadi (restartda yo'qolmaydi) |
+| `VAULT_SESSION_MINUTES` | Yo'q | `15` | Mini App'da seyf ochiq turadigan vaqt (daqiqa) |
+| `INIT_DATA_MAX_AGE` | Yo'q | `86400` | Telegram initData amal qilish muddati (soniya) |
+| `MAX_VOICE_SECONDS` | Yo'q | `180` | Qabul qilinadigan ovozli xabarning maksimal uzunligi |
 
 ---
 
 ## 🛡 Xavfsizlik Tamoyillari
 
 Loyiha axborot xavfsizligining eng yuqori standartlariga amal qiladi:
-1. **Zero-Knowledge Encryption:** Sizning parollaringiz hatto server administratori yoki ma'lumotlar bazasiga kirish huquqiga ega shaxs uchun ham ko'rinmaydi. Ular faqatgina `ENCRYPTION_KEY` orqali ochiladi.
+1. **Server tomonida shifrlash:** Parollar bazada shifrlangan holda saqlanadi, shuning uchun faqat baza fayli o'g'irlansa ular o'qilmaydi. Bu *zero-knowledge* emas: `ENCRYPTION_KEY` ga ega bo'lgan server administratori parollarni ocha oladi. Kalitni bazadan alohida saqlang.
 2. **Brute-Force va Flood Himoyasi:** 5 marta ketma-ket noto'g'ri PIN kiritilsa, seyf 10 daqiqaga to'liq bloklanadi. Har bir so'rov `ThrottlingMiddleware` filtri orqali tekshiriladi.
 3. **Foydalanuvchilar To'liq Izolyatsiyasi:** Barcha ma'lumotlar faqat Telegram `user_id` bilan bog'langan. Hech bir foydalanuvchi boshqasining ma'lumotlarini ko'ra olmaydi.
 4. **Chat Tozaligi:** Olingan maxfiy ma'lumotlar 20 daqiqadan so'ng chatdan yo'q qilinadi, shunda uchinchi shaxslar telefoningizni qo'liga olganda ham ma'lumotlar ochiq qolmaydi.
