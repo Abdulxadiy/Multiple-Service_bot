@@ -1,423 +1,263 @@
 <template>
-  <div class="min-h-screen bg-tg-bg text-tg-text flex flex-col justify-between max-w-lg mx-auto px-4 pt-3">
-    <!-- Toast Notification -->
+  <div class="min-h-screen max-w-lg mx-auto" @touchstart.passive="ptrStart" @touchmove.passive="ptrMove" @touchend="ptrEnd">
+    <!-- Pastga tortib yangilash belgisi -->
     <div
-      v-if="toastMessage"
-      class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white dark:bg-white dark:text-gray-900 px-4 py-2 rounded-2xl text-xs font-semibold shadow-2xl animate-bounce"
+      class="fixed left-1/2 z-30 -translate-x-1/2 w-9 h-9 rounded-full bg-card shadow-soft flex items-center justify-center transition-opacity"
+      :style="{ top: `${Math.min(pull, 80) - 40}px`, opacity: pull > 8 || refreshing ? 1 : 0 }"
     >
-      {{ toastMessage }}
+      <span
+        class="w-4 h-4 border-2 border-acc border-t-transparent rounded-full"
+        :class="refreshing ? 'animate-spin' : ''"
+        :style="refreshing ? {} : { transform: `rotate(${pull * 4}deg)` }"
+      ></span>
     </div>
 
-    <!-- Active View Area -->
-    <main class="flex-1">
-      <!-- Loading Skeleton on first load -->
-      <div v-if="initialLoading" class="space-y-4 pt-10 text-center text-xs text-tg-hint">
-        <div class="w-12 h-12 rounded-full border-4 border-tg-button border-t-transparent animate-spin mx-auto mb-3"></div>
-        Yuklanmoqda...
-      </div>
-
-      <template v-else>
-        <!-- 1. Dashboard Tab -->
-        <DashboardView
-          v-if="activeTab === 'dashboard'"
-          :data="dashboardData"
-          @switch-tab="switchTab"
-          @open-tx="openAddTx"
-          @edit-tx="openEditTx"
-          @open-reminder="reminderModalOpen = true"
-          @complete-reminder="completeReminder"
-        />
-
-        <!-- 2. Finance Tab -->
-        <FinanceView
-          v-else-if="activeTab === 'finance'"
-          ref="financeViewRef"
-          :wallets="wallets"
-          :categoryBreakdown="categoryBreakdown"
-          @open-tx="openAddTx"
-          @edit-tx="openEditTx"
-          @refresh-wallets="loadFinanceMeta"
-          @notify="showToast"
-        />
-
-        <!-- 3. Vault Tab -->
-        <VaultView
-          v-else-if="activeTab === 'vault'"
-          ref="vaultViewRef"
-          :categories="vaultCategories"
-          @request-pin="vaultPinModalOpen = true"
-          @open-account-modal="openAddAccount"
-          @edit-account="openEditAccount"
-          @refresh-categories="loadVaultCategories"
-          @notify="showToast"
-        />
-
-        <!-- 4. Reminders Tab -->
-        <RemindersView
-          v-else-if="activeTab === 'reminders'"
-          ref="remindersViewRef"
-          @open-modal="reminderModalOpen = true"
-          @notify="showToast"
-        />
-
-        <!-- 5. Currency Tab -->
-        <CurrencyView
-          v-else-if="activeTab === 'currency'"
-        />
-      </template>
+    <main class="px-4 pt-3 pb-28" :style="{ transform: pull ? `translateY(${Math.min(pull, 80) * 0.5}px)` : '', transition: pulling ? 'none' : 'transform .25s ease' }">
+      <Transition :name="tabTransition" mode="out-in" @after-enter="restoreScroll">
+        <KeepAlive>
+          <component :is="views[activeTab]" :key="activeTab" @switch-tab="switchTab" />
+        </KeepAlive>
+      </Transition>
     </main>
 
-    <!-- Bottom Navigation Bar -->
-    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-tg-bg/95 backdrop-blur-lg border-t border-gray-200/80 dark:border-gray-800/80 max-w-lg mx-auto">
-      <div class="grid grid-cols-5 h-16 items-center px-1">
+    <!-- Pastki menyu -->
+    <nav class="fixed bottom-0 inset-x-0 z-40 max-w-lg mx-auto bg-card/95 backdrop-blur-xl border-t border-line pb-[env(safe-area-inset-bottom)]">
+      <div class="relative grid grid-cols-5 h-[62px]">
+        <div
+          class="absolute top-0 h-[3px] w-6 rounded-b-full bg-acc transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
+          :style="{ left: 'calc(10% - 12px)', transform: `translateX(${tabIndex * navStep}px)` }"
+        ></div>
         <button
           v-for="item in navItems"
           :key="item.id"
           type="button"
+          class="flex flex-col items-center justify-center gap-0.5 active:scale-90 transition-transform"
+          :class="activeTab === item.id ? 'text-acc' : 'text-hint'"
           @click="switchTab(item.id)"
-          class="flex flex-col items-center justify-center h-full transition-all active:scale-90"
-          :class="activeTab === item.id ? 'text-tg-button font-bold' : 'text-tg-hint font-medium'"
         >
-          <span class="text-xl mb-0.5">{{ item.icon }}</span>
-          <span class="text-[10px] tracking-tight">{{ item.label }}</span>
+          <span class="text-[21px] leading-none transition-all duration-300" :class="activeTab === item.id ? 'scale-110' : 'grayscale opacity-60'">{{ item.icon }}</span>
+          <span class="text-[10px] font-semibold">{{ item.label }}</span>
         </button>
       </div>
     </nav>
 
-    <!-- Modals -->
-    <!-- Transaction Modal -->
-    <TransactionModal
-      :isOpen="txModalOpen"
-      :isEdit="txModalEdit"
-      :initialData="currentTx"
-      :wallets="wallets"
-      :categories="financeCategories"
-      :loading="txLoading"
-      @close="txModalOpen = false"
-      @submit="handleTxSubmit"
-      @delete="handleTxDelete"
+    <!-- Bildirishnoma -->
+    <Transition name="toast">
+      <div
+        v-if="state.toast"
+        :key="state.toast.id"
+        class="fixed z-[60] left-4 right-4 max-w-md mx-auto bottom-[calc(76px+env(safe-area-inset-bottom))] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-xl text-[13px] font-medium bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900"
+        @click="!state.toast.undo && dismissToast()"
+      >
+        <span class="flex items-center gap-2">
+          <span v-if="state.toast.type === 'error'">⚠️</span>
+          {{ state.toast.text }}
+        </span>
+        <button v-if="state.toast.undo" type="button" class="font-extrabold text-sky-400 dark:text-blue-600 tracking-wide active:scale-95" @click.stop="state.toast.undo()">
+          QAYTARISH
+        </button>
+      </div>
+    </Transition>
+
+    <!-- Oynalar (bottom sheet) -->
+    <component
+      v-if="renderedSheet"
+      :is="sheets[renderedSheet.name]"
+      :key="renderedSheet.key"
+      v-bind="renderedSheet.props"
+      :open="sheetVisible"
+      @close="closeSheet"
+      @closed="onSheetClosed"
     />
 
-    <!-- Vault PIN Modal -->
-    <VaultPinModal
-      :isOpen="vaultPinModalOpen"
-      :hasPin="hasPin"
-      @close="vaultPinModalOpen = false"
-      @authenticated="onVaultAuthenticated"
-      @pin-set="onPinSet"
-    />
-
-    <!-- Account Modal -->
-    <AccountModal
-      :isOpen="accountModalOpen"
-      :isEdit="accountModalEdit"
-      :initialData="currentAccount"
-      :categories="vaultCategories"
-      :loading="accountLoading"
-      @close="accountModalOpen = false"
-      @submit="handleAccountSubmit"
-      @delete="handleAccountDelete"
-    />
-
-    <!-- Reminder Modal -->
-    <ReminderModal
-      :isOpen="reminderModalOpen"
-      :loading="reminderLoading"
-      @close="reminderModalOpen = false"
-      @submit="handleReminderSubmit"
-    />
+    <!-- Rasmni to'liq ekranda ko'rish -->
+    <Transition name="fade">
+      <div v-if="state.photo" class="fixed inset-0 z-[70] bg-black/90 flex items-center justify-center p-4" @click="state.photo = null">
+        <img :src="state.photo" alt="Eslatma rasmi" class="max-w-full max-h-full rounded-2xl animate-pop" />
+        <button type="button" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white text-lg">✕</button>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
-import { api, getVaultToken } from './services/api';
+import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import { telegram } from './services/telegram';
+import { getVaultToken } from './services/api';
+import {
+  state, closeSheet, dismissToast, loadDashboard, loadFinanceCategories, loadVaultCategories,
+  flushPendingDeletes, toastError, openSheet, hasPin
+} from './store';
 
 import DashboardView from './views/DashboardView.vue';
 import FinanceView from './views/FinanceView.vue';
-import VaultView from './views/VaultView.vue';
-import RemindersView from './views/RemindersView.vue';
-import CurrencyView from './views/CurrencyView.vue';
 
-import TransactionModal from './components/TransactionModal.vue';
-import VaultPinModal from './components/VaultPinModal.vue';
-import AccountModal from './components/AccountModal.vue';
-import ReminderModal from './components/ReminderModal.vue';
+// Kam ishlatiladigan bo'limlar va oynalar kerak bo'lganda yuklanadi (lazy load)
+const views = {
+  dashboard: DashboardView,
+  finance: FinanceView,
+  vault: defineAsyncComponent(() => import('./views/VaultView.vue')),
+  reminders: defineAsyncComponent(() => import('./views/RemindersView.vue')),
+  currency: defineAsyncComponent(() => import('./views/CurrencyView.vue'))
+};
 
-const activeTab = ref('dashboard');
-const initialLoading = ref(true);
-const toastMessage = ref('');
-
-// Data caches
-const dashboardData = ref(null);
-const wallets = ref([]);
-const financeCategories = ref([]);
-const categoryBreakdown = ref([]);
-const vaultCategories = ref([]);
-
-// Component refs
-const financeViewRef = ref(null);
-const vaultViewRef = ref(null);
-const remindersViewRef = ref(null);
-
-// Modal states
-const txModalOpen = ref(false);
-const txModalEdit = ref(false);
-const currentTx = ref(null);
-const txLoading = ref(false);
-
-const vaultPinModalOpen = ref(false);
-const hasPin = computed(() => dashboardData.value?.user?.has_pin !== false);
-
-const accountModalOpen = ref(false);
-const accountModalEdit = ref(false);
-const currentAccount = ref(null);
-const accountLoading = ref(false);
-
-const reminderModalOpen = ref(false);
-const reminderLoading = ref(false);
+const sheets = {
+  tx: defineAsyncComponent(() => import('./components/sheets/TransactionSheet.vue')),
+  wallet: defineAsyncComponent(() => import('./components/sheets/WalletSheet.vue')),
+  finCategories: defineAsyncComponent(() => import('./components/sheets/FinanceCategoriesSheet.vue')),
+  reminder: defineAsyncComponent(() => import('./components/sheets/ReminderSheet.vue')),
+  account: defineAsyncComponent(() => import('./components/sheets/AccountSheet.vue')),
+  pin: defineAsyncComponent(() => import('./components/sheets/PinSheet.vue')),
+  vaultCategories: defineAsyncComponent(() => import('./components/sheets/VaultCategoriesSheet.vue'))
+};
 
 const navItems = [
-  { id: 'dashboard', label: 'Bosh sahifa', icon: '🏠' },
+  { id: 'dashboard', label: 'Asosiy', icon: '🏠' },
   { id: 'finance', label: 'Moliya', icon: '💰' },
-  { id: 'vault', label: 'Seyf', icon: '🔐' },
-  { id: 'reminders', label: 'Eslatma', icon: '📝' },
+  { id: 'vault', label: 'Parollar', icon: '🔐' },
+  { id: 'reminders', label: 'Eslatma', icon: '⏰' },
   { id: 'currency', label: 'Valyuta', icon: '💱' }
 ];
+const order = navItems.map((n) => n.id);
 
-onMounted(async () => {
-  telegram.init();
-  await loadInitialData();
-  setupBackButton();
-});
+const activeTab = ref('dashboard');
+const tabIndex = computed(() => order.indexOf(activeTab.value));
+const tabTransition = ref('tab-fwd');
+const navStep = ref(0);
+const scrollPositions = {};
 
-watch(activeTab, () => {
-  setupBackButton();
-});
-
-function setupBackButton() {
-  if (activeTab.value !== 'dashboard') {
-    telegram.backButton.show(() => {
-      switchTab('dashboard');
-    });
-  } else {
-    telegram.backButton.hide();
-  }
+function measureNav() {
+  navStep.value = Math.min(window.innerWidth, 512) / 5;
 }
 
-function switchTab(tabId) {
-  telegram.haptic.selection();
-  activeTab.value = tabId;
-  // PIN bo'lmasa ham modal ochiladi — u "PIN o'rnatish" rejimida ko'rsatiladi
-  if (tabId === 'vault' && !getVaultToken()) {
-    vaultPinModalOpen.value = true;
-  }
-}
-
-async function loadInitialData() {
-  initialLoading.value = true;
-  try {
-    const res = await api.getDashboard();
-    dashboardData.value = res;
-    wallets.value = res.finance.wallets;
-    categoryBreakdown.value = res.finance.category_breakdown;
-
-    // Background load categories
-    loadFinanceCategories();
-    loadVaultCategories();
-  } catch (err) {
-    showToast(err.message || 'Xatolik yuz berdi');
-  } finally {
-    initialLoading.value = false;
-  }
-}
-
-async function loadFinanceMeta() {
-  try {
-    const ov = await api.getFinanceOverview();
-    wallets.value = ov.wallets;
-    categoryBreakdown.value = ov.category_breakdown;
-    if (dashboardData.value) {
-      dashboardData.value.finance = ov;
-    }
-  } catch (e) {}
-}
-
-async function loadFinanceCategories() {
-  try {
-    financeCategories.value = await api.getFinanceCategories();
-  } catch (e) {}
-}
-
-async function loadVaultCategories() {
-  try {
-    vaultCategories.value = await api.getVaultCategories();
-  } catch (e) {}
-}
-
-// Transaction handlers
-function openAddTx(type = 'expense') {
-  currentTx.value = {
-    type,
-    amount: null,
-    wallet_id: wallets.value[0]?.id || null,
-    category: '',
-    note: ''
-  };
-  txModalEdit.value = false;
-  txModalOpen.value = true;
-}
-
-function openEditTx(tx) {
-  currentTx.value = { ...tx };
-  txModalEdit.value = true;
-  txModalOpen.value = true;
-}
-
-async function handleTxSubmit(formData) {
-  txLoading.value = true;
-  try {
-    if (txModalEdit.value) {
-      await api.updateTransaction(formData.id, formData);
-      showToast('Amal tahrirlandi');
-    } else {
-      await api.createTransaction(formData);
-      showToast('Yangi amal qo\'shildi');
-    }
-    txModalOpen.value = false;
-    await loadFinanceMeta();
-    if (financeViewRef.value) financeViewRef.value.loadTransactions();
-  } catch (err) {
-    showToast(err.message);
-  } finally {
-    txLoading.value = false;
-  }
-}
-
-async function handleTxDelete(txId) {
-  txLoading.value = true;
-  try {
-    await api.deleteTransaction(txId);
-    txModalOpen.value = false;
-    showToast('Amal o\'chirildi');
-    await loadFinanceMeta();
-    if (financeViewRef.value) financeViewRef.value.loadTransactions();
-  } catch (err) {
-    showToast(err.message);
-  } finally {
-    txLoading.value = false;
-  }
-}
-
-// Vault handlers
-function onVaultAuthenticated() {
-  if (vaultViewRef.value) {
-    vaultViewRef.value.setUnlocked(true);
-  }
-}
-
-function onPinSet(value) {
-  if (dashboardData.value?.user) {
-    dashboardData.value.user.has_pin = value;
-  }
-}
-
-// Seyf sessiyasi tugagan bo'lsa (403/409) — qulflab, PIN so'raymiz
-function handleVaultError(err) {
-  if (err && (err.status === 403 || err.status === 409)) {
-    accountModalOpen.value = false;
-    if (vaultViewRef.value) vaultViewRef.value.setUnlocked(false);
-    vaultPinModalOpen.value = true;
-    showToast('Seyf sessiyasi tugadi, PIN-kodni qayta kiriting');
+function switchTab(id) {
+  if (id === activeTab.value) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  showToast(err?.message || 'Xatolik yuz berdi');
+  telegram.haptic.selection();
+  scrollPositions[activeTab.value] = window.scrollY;
+  tabTransition.value = order.indexOf(id) > tabIndex.value ? 'tab-fwd' : 'tab-back';
+  activeTab.value = id;
+  if (id === 'vault' && !getVaultToken()) {
+    openSheet('pin', { mode: hasPin() ? 'verify' : 'setup' });
+  }
 }
 
-function openAddAccount() {
-  currentAccount.value = null;
-  accountModalEdit.value = false;
-  accountModalOpen.value = true;
+function restoreScroll() {
+  window.scrollTo(0, scrollPositions[activeTab.value] || 0);
 }
 
-function openEditAccount(acc) {
-  currentAccount.value = { ...acc };
-  accountModalEdit.value = true;
-  accountModalOpen.value = true;
-}
-
-async function handleAccountSubmit(formData) {
-  accountLoading.value = true;
-  try {
-    if (accountModalEdit.value) {
-      await api.updateVaultAccount(formData.id, formData);
-      showToast('Akkaunt yangilandi');
+// ---- Oynalarni yopish animatsiyasi bilan boshqarish ----
+const renderedSheet = ref(null);
+const sheetVisible = ref(false);
+watch(
+  () => state.sheet,
+  (s) => {
+    if (s) {
+      renderedSheet.value = s;
+      sheetVisible.value = true;
     } else {
-      await api.createVaultAccount(formData);
-      showToast('Yangi parol saqlandi');
+      sheetVisible.value = false;
     }
-    accountModalOpen.value = false;
-    loadVaultCategories();
-    if (vaultViewRef.value) vaultViewRef.value.loadAccounts();
-  } catch (err) {
-    handleVaultError(err);
-  } finally {
-    accountLoading.value = false;
   }
+);
+function onSheetClosed() {
+  if (!state.sheet) renderedSheet.value = null;
 }
 
-async function handleAccountDelete(accId) {
-  accountLoading.value = true;
+// ---- Telegram "Orqaga" tugmasi ----
+function onBack() {
+  if (state.photo) state.photo = null;
+  else if (state.sheet) closeSheet();
+  else if (activeTab.value !== 'dashboard') switchTab('dashboard');
+}
+watch(
+  () => [activeTab.value, Boolean(state.sheet), Boolean(state.photo)],
+  ([tab, sheet, photo]) => {
+    telegram.backButton.set(tab !== 'dashboard' || sheet || photo ? onBack : null);
+  }
+);
+
+// ---- Pastga tortib yangilash ----
+const pull = ref(0);
+const pulling = ref(false);
+const refreshing = ref(false);
+let py = 0;
+let canPull = false;
+
+function ptrStart(e) {
+  canPull = window.scrollY <= 0 && !state.sheet && !refreshing.value;
+  py = e.touches[0].clientY;
+}
+function ptrMove(e) {
+  if (!canPull) return;
+  const dy = e.touches[0].clientY - py;
+  if (dy <= 0) {
+    pull.value = 0;
+    return;
+  }
+  pulling.value = true;
+  const next = Math.min(110, dy * 0.55);
+  if (pull.value < 70 && next >= 70) telegram.haptic.impact('light');
+  pull.value = next;
+}
+async function ptrEnd() {
+  if (!pulling.value) return;
+  pulling.value = false;
+  if (pull.value >= 70) {
+    refreshing.value = true;
+    pull.value = 56;
+    await refreshCurrent();
+    refreshing.value = false;
+  }
+  pull.value = 0;
+}
+
+async function refreshCurrent() {
+  const tab = activeTab.value;
   try {
-    await api.deleteVaultAccount(accId);
-    accountModalOpen.value = false;
-    showToast('Akkaunt o\'chirildi');
-    loadVaultCategories();
-    if (vaultViewRef.value) vaultViewRef.value.loadAccounts();
-  } catch (err) {
-    handleVaultError(err);
-  } finally {
-    accountLoading.value = false;
+    if (tab === 'finance') state.rev.finance++;
+    if (tab === 'reminders') state.rev.reminders++;
+    if (tab === 'vault') state.rev.vault++;
+    if (tab === 'currency') state.rev.currency++;
+    await Promise.all([loadDashboard(), loadFinanceCategories()]);
+    telegram.haptic.notification('success');
+  } catch (e) {
+    toastError(e);
   }
 }
 
-// Reminders handlers
-async function handleReminderSubmit(formData) {
-  reminderLoading.value = true;
-  try {
-    await api.createReminder(formData);
-    reminderModalOpen.value = false;
-    showToast('Eslatma saqlandi ⏰');
-    if (remindersViewRef.value) remindersViewRef.value.loadReminders();
-    // Refresh dashboard
-    const res = await api.getDashboard();
-    dashboardData.value = res;
-  } catch (err) {
-    showToast(err.message);
-  } finally {
-    reminderLoading.value = false;
+// Ilova fonga o'tsa: "Qaytarish" kutayotgan o'chirishlarni bajarib qo'yamiz
+function onVisibility() {
+  if (document.hidden) flushPendingDeletes();
+  else if (Date.now() - lastLoad > 60000) {
+    lastLoad = Date.now();
+    loadDashboard().catch(() => {});
   }
 }
+let lastLoad = Date.now();
 
-async function completeReminder(id) {
-  try {
-    await api.updateReminderStatus(id, 'completed');
-    showToast('Bajarildi deb belgilandi ✓');
-    const res = await api.getDashboard();
-    dashboardData.value = res;
-    if (remindersViewRef.value) remindersViewRef.value.loadReminders();
-  } catch (err) {
-    showToast(err.message || 'Xatolik yuz berdi');
-  }
-}
+onMounted(() => {
+  telegram.init();
+  measureNav();
+  window.addEventListener('resize', measureNav);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', flushPendingDeletes);
 
-let toastTimer = null;
-function showToast(msg) {
-  toastMessage.value = msg;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastMessage.value = '';
-  }, 2500);
-}
+  // Keshdagi ma'lumot darhol ko'rinadi, yangisi fonda yuklanadi
+  loadDashboard().catch(toastError);
+  loadFinanceCategories();
+  loadVaultCategories();
+
+  // Bot'dan "?tab=reminders" kabi havola bilan ochilsa
+  const tab = new URLSearchParams(location.search).get('tab') || window.Telegram?.WebApp?.initDataUnsafe?.start_param;
+  if (tab && order.includes(tab)) switchTab(tab);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', measureNav);
+  document.removeEventListener('visibilitychange', onVisibility);
+  window.removeEventListener('pagehide', flushPendingDeletes);
+});
 </script>

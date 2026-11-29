@@ -17,6 +17,9 @@ class PINSetRequest(BaseModel):
     pin: str = Field(..., min_length=4, max_length=20)
     current_pin: Optional[str] = Field(None, max_length=20)
 
+class PINOnlyRequest(BaseModel):
+    pin: str = Field(..., min_length=4, max_length=20)
+
 class PINRecoverRequest(BaseModel):
     recovery_code: str = Field(..., min_length=4, max_length=20)
     new_pin: str = Field(..., min_length=4, max_length=20)
@@ -43,6 +46,9 @@ class CategoryResponse(BaseModel):
 
 class CategoryCreateRequest(BaseModel):
     type: Literal["income", "expense"]
+    name: str = Field(..., min_length=1, max_length=50)
+
+class CategoryUpdateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=50)
 
 class TransactionResponse(BaseModel):
@@ -130,15 +136,22 @@ class ReminderResponse(BaseModel):
     id: int
     text: Optional[str] = None
     media_type: str
+    has_photo: bool = False
     remind_at: str
     remind_at_formatted: str
     repeat_type: str
     status: str
+    completed_at: Optional[str] = None
 
 class ReminderCreateRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
     remind_at: str = Field(..., min_length=1, max_length=64)  # ISO string (offset bilan) yoki 'ertaga 09:00'
     repeat_type: Literal["none", "daily", "weekly", "monthly"] = "none"
+
+class ReminderUpdateRequest(BaseModel):
+    text: Optional[str] = Field(None, min_length=1, max_length=2000)
+    remind_at: Optional[str] = Field(None, min_length=1, max_length=64)
+    repeat_type: Optional[Literal["none", "daily", "weekly", "monthly"]] = None
 
 class ReminderStatusUpdateRequest(BaseModel):
     status: str = Field(..., pattern="^(pending|completed)$")

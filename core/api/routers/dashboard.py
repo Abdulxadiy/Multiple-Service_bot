@@ -15,6 +15,8 @@ from services.reminder_service.utils import (
 )
 from services.currency_service.cbu_api import fetch_cbu_rates, CURRENCY_FLAGS
 
+from core.api.routers.reminders import _to_response as _rem_response
+
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 @router.get("", response_model=DashboardResponse)
@@ -76,17 +78,7 @@ async def get_dashboard(
             Reminder.remind_at <= to_utc(end_today)
         ).order_by(Reminder.remind_at.asc())
     )
-    today_reminders = [
-        ReminderResponse(
-            id=r.id,
-            text=r.text,
-            media_type=r.media_type,
-            remind_at=r.remind_at.isoformat() if r.remind_at else "",
-            remind_at_formatted=format_uzbek_datetime(r.remind_at) if r.remind_at else "",
-            repeat_type=r.repeat_type,
-            status=r.status
-        ) for r in today_rem_res.scalars().all()
-    ]
+    today_reminders = [_rem_response(r) for r in today_rem_res.scalars().all()]
 
     # 5. Vault akkauntlar soni
     vault_cnt = await session.execute(

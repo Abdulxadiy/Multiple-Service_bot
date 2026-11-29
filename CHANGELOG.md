@@ -1,6 +1,18 @@
 # O'zgarishlar tarixi (Changelog)
 Format: [Semantic Versioning](https://semver.org/lang/uz/).
 
+## v3.12.0 — Mini App: yangi dizayn va yetishmagan funksiyalar (2026-11-28)
+- Yangi dizayn: gradientli balans kartasi, kategoriyalar diagrammasi, kunlar bo'yicha guruhlangan ro'yxatlar
+- Tungi rejim tuzatildi: Mini App Telegram mavzusiga (kunduzgi/tungi) ergashadi, sarlavha rangi ham mos
+- Oynalar pastdan chiqadi (bottom sheet, pastga surib yopiladi), "Saqlash" Telegram'ning pastki tugmasida
+- Animatsiyalar: bo'limlar o'tishi, balans sanab chiqishi, ro'yxatlar, skelet yuklash, haptic
+- Surib tahrirlash/o'chirish va 4,5 soniyalik "Qaytarish", pastga tortib yangilash, balansni yashirish
+- Yangi: hamyonni tahrirlash/o'chirish, moliya kategoriyalari (qo'shish, nomini o'zgartirish, o'chirish), davr bo'yicha hisobot
+- Yangi: eslatmani tahrirlash, bajarilganlar tarixi va uni tozalash, rasmli eslatma rasmi, +15 daqiqa
+- Yangi: PIN-kodni o'zgartirish, yangi tiklash kodi, parol kategoriyalarini o'chirish, parol kuchi ko'rsatkichi, avtomatik qulflanish taymeri
+- Tezlik: oldingi ma'lumot keshdan darhol ko'rinadi, kam ishlatiladigan bo'limlar kerak bo'lganda yuklanadi, statik fayllar 1 yil keshlanadi va gzip bilan siqiladi
+- API: `PUT /finance/categories/{id}`, `GET /finance/overview?period=`, `PUT /reminders/{id}`, `DELETE /reminders/history`, `GET /reminders/{id}/photo`, `POST /vault/new-recovery-code`
+
 ## v3.11.1 — Tuzatish (2026-11-28)
 - `deploy_aws.sh` Docker rejimida muvaffaqiyatli tugaganda ham xato kodi (1) qaytarardi, shu sabab `&&` bilan keyingi buyruq ishlamasdi
 

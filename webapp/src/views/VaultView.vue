@@ -1,399 +1,295 @@
 <template>
-  <div class="space-y-4 pb-24">
-    <!-- Header -->
-    <div class="flex items-center justify-between pt-2">
-      <div>
-        <h2 class="text-xl font-bold text-tg-text">Parollar Seyfi</h2>
-        <p class="text-xs text-tg-hint">Fernet (AES-128) bilan shifrlangan xotira</p>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <button
-          v-if="isUnlocked"
-          @click="lockVault"
-          class="p-2 text-tg-hint hover:text-tg-text bg-tg-secondaryBg rounded-xl text-xs font-bold active:scale-95"
-          title="Qulflash"
-        >
-          🔒 Qulflash
-        </button>
-        <button
-          v-if="isUnlocked"
-          @click="$emit('open-account-modal')"
-          class="py-2 px-3.5 bg-tg-button text-tg-buttonText rounded-2xl text-xs font-bold shadow-md active:scale-95 transition-all"
-        >
-          + Yangi parol
-        </button>
-      </div>
+  <div>
+    <div class="flex items-center justify-between pt-1">
+      <h2 class="text-[23px] font-extrabold tracking-tight">Parollar</h2>
+      <span class="text-[11px] text-hint font-medium">🔒 Shifrlangan seyf</span>
     </div>
 
-    <!-- Locked Screen View -->
-    <div v-if="!isUnlocked" class="p-8 my-6 text-center bg-tg-secondaryBg rounded-3xl border border-gray-100 dark:border-gray-800">
-      <div class="w-20 h-20 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
-        🔐
+    <!-- Qulflangan holat -->
+    <template v-if="!state.vaultUnlocked">
+      <div class="card mt-4 px-6 py-10 text-center">
+        <div class="w-20 h-20 mx-auto rounded-[26px] bg-acc/10 flex items-center justify-center text-4xl animate-pop">🔐</div>
+        <h3 class="text-lg font-extrabold mt-4">Seyf qulflangan</h3>
+        <p class="text-[13px] text-hint mt-1 max-w-[260px] mx-auto">Parollarni ko'rish uchun PIN-kodingizni kiriting.</p>
+        <button type="button" class="btn-primary mt-5" @click="unlock">🔓 PIN bilan ochish</button>
       </div>
-      <h3 class="text-lg font-bold text-tg-text mb-1">Seyf hozirda qulflangan</h3>
-      <p class="text-xs text-tg-hint max-w-xs mx-auto mb-6">
-        Parollarni ko'rish va boshqarish uchun shaxsiy PIN-kodingizni kiriting.
-      </p>
-      <button
-        @click="$emit('request-pin')"
-        class="py-3 px-6 bg-tg-button text-tg-buttonText rounded-2xl text-sm font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
-      >
-        🔓 PIN-kod orqali ochish
-      </button>
-    </div>
-
-    <!-- Unlocked Vault Content -->
-    <div v-else class="space-y-4">
-      <!-- Search Input -->
-      <div class="relative">
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Akkaunt yoki loginni qidirish..."
-          class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-2xl pl-10 pr-4 py-3 border border-transparent focus:border-tg-button focus:outline-none"
-        />
-        <span class="absolute left-3.5 top-3.5 text-tg-hint text-sm">🔍</span>
-        <button
-          v-if="searchQuery"
-          @click="searchQuery = ''"
-          class="absolute right-3.5 top-3.5 text-tg-hint hover:text-tg-text text-xs"
-        >
-          ✕
+      <div class="sec-title">Xavfsizlik</div>
+      <div class="card px-4 divided">
+        <button type="button" class="row-item w-full text-left" @click="openSheet('pin', { mode: 'recover' })">
+          <div class="ic bg-warn/10">❓</div>
+          <div class="flex-1 text-[14px] font-medium">PIN-kodni unutdim</div>
+          <span class="text-hint text-lg">›</span>
         </button>
       </div>
+    </template>
 
-      <!-- Categories Filter Tabs -->
-      <div class="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          @click="selectedCategoryId = null"
-          :class="selectedCategoryId === null ? 'bg-tg-button text-tg-buttonText font-bold shadow-sm' : 'bg-tg-secondaryBg text-tg-hint'"
-          class="px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all"
-        >
-          Barchasi ({{ accounts.length }})
-        </button>
-        <button
-          v-for="cat in categories"
-          :key="cat.id"
-          @click="selectedCategoryId = cat.id"
-          :class="selectedCategoryId === cat.id ? 'bg-tg-button text-tg-buttonText font-bold shadow-sm' : 'bg-tg-secondaryBg text-tg-hint'"
-          class="px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all"
-        >
-          📁 {{ cat.name }} ({{ cat.account_count }})
-        </button>
-        <button
-          @click="showAddCategory = true"
-          class="px-3 py-1.5 rounded-xl text-xs text-tg-link bg-tg-secondaryBg hover:bg-gray-200 dark:hover:bg-gray-700 whitespace-nowrap font-medium"
-        >
-          + Kategoriya
-        </button>
+    <!-- Ochiq seyf -->
+    <template v-else>
+      <div class="mt-4 rounded-[20px] p-3.5 flex items-center gap-3 text-white bg-[linear-gradient(135deg,#0f766e,#10b981)] shadow-soft animate-pop">
+        <div class="w-10 h-10 rounded-[13px] bg-white/20 flex items-center justify-center text-lg">🔓</div>
+        <div class="flex-1 min-w-0">
+          <div class="text-[14px] font-bold">Seyf ochiq</div>
+          <div class="text-xs opacity-90">{{ remaining ? `${remaining} dan keyin avtomatik qulflanadi` : 'Ochiq' }}</div>
+        </div>
+        <button type="button" class="btn !bg-white/20 !text-white text-xs px-3 py-2" @click="lockVault">Qulflash</button>
       </div>
 
-      <!-- Accounts List -->
-      <div v-if="loading" class="text-center py-8 text-xs text-tg-hint">
-        Yuklanmoqda...
+      <div class="relative mt-3">
+        <input v-model="search" type="search" class="field !bg-card !pl-11 shadow-soft" placeholder="Qidirish..." />
+        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-hint">🔍</span>
+        <button v-if="search" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-card2 text-hint text-xs" @click="search = ''">✕</button>
       </div>
-      <div v-else-if="!filteredAccounts.length" class="text-center py-8 text-xs text-tg-hint rounded-2xl bg-tg-secondaryBg">
-        Parollar topilmadi
-      </div>
-      <div v-else class="space-y-3">
-        <div
-          v-for="acc in filteredAccounts"
-          :key="acc.id"
-          class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800 space-y-2.5"
+
+      <div class="flex gap-2 mt-3 overflow-x-auto -mx-4 px-4 pb-1">
+        <button type="button" class="chip" :class="!category ? 'bg-acc text-white' : 'bg-card text-ink shadow-soft'" @click="category = null">Hammasi · {{ totalCount }}</button>
+        <button
+          v-for="c in state.vaultCategories"
+          :key="c.id"
+          type="button"
+          class="chip"
+          :class="category === c.id ? 'bg-acc text-white' : 'bg-card text-ink shadow-soft'"
+          @click="category = c.id"
         >
-          <!-- Top Row -->
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 truncate">
-              <span class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                🔑
-              </span>
-              <span class="font-bold text-sm text-tg-text truncate">{{ acc.title }}</span>
-            </div>
-            <button
-              @click="$emit('edit-account', acc)"
-              class="text-xs text-tg-hint hover:text-tg-text p-1"
-            >
-              ✏️ Tahrirlash
-            </button>
-          </div>
+          {{ c.name }} <span class="opacity-60">{{ c.account_count }}</span>
+        </button>
+        <button type="button" class="chip bg-card text-acc shadow-soft" @click="openSheet('vaultCategories')">＋</button>
+      </div>
 
-          <!-- Login Row -->
-          <div v-if="acc.login" class="flex items-center justify-between bg-tg-bg px-3 py-2 rounded-xl text-xs">
-            <span class="text-tg-hint truncate mr-2">{{ acc.login }}</span>
-            <button
-              @click="copyText(acc.login, 'Login nusxalandi!')"
-              class="text-tg-link font-medium active:scale-95 flex-shrink-0"
-            >
-              Nusxalash 📋
-            </button>
-          </div>
-
-          <!-- Password Row -->
-          <div class="flex items-center justify-between bg-tg-bg px-3 py-2 rounded-xl text-xs font-mono">
-            <span class="truncate mr-2">
-              {{ revealedPasswords[acc.id] || '••••••••••••' }}
-            </span>
-            <div class="flex items-center gap-3 flex-shrink-0">
-              <button
-                @click="togglePassword(acc.id)"
-                class="text-tg-hint hover:text-tg-text text-sm"
-              >
-                {{ revealedPasswords[acc.id] ? '🙈' : '👁' }}
-              </button>
-              <button
-                @click="copyPassword(acc.id)"
-                class="text-tg-link font-medium active:scale-95 text-xs"
-              >
-                Nusxalash 📋
-              </button>
-            </div>
-          </div>
-
-          <p v-if="acc.note" class="text-[11px] text-tg-hint italic px-1">
-            "{{ acc.note }}"
-          </p>
+      <div v-if="loading && !accounts.length" class="card px-4 mt-3 divided">
+        <div v-for="i in 3" :key="i" class="row-item">
+          <Skeleton class="w-10 h-10" rounded="rounded-[13px]" />
+          <div class="flex-1 space-y-2"><Skeleton class="h-3.5 w-1/2" rounded="rounded" /><Skeleton class="h-3 w-1/3" rounded="rounded" /></div>
         </div>
       </div>
-    </div>
-
-    <!-- Add Category Modal -->
-    <div v-if="showAddCategory" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div class="w-full max-w-sm bg-tg-bg rounded-3xl p-5 border border-gray-100 dark:border-gray-800">
-        <h3 class="text-base font-bold text-tg-text mb-3">Yangi kategoriya qo'shish</h3>
-        <input
-          v-model="newCategoryName"
-          maxlength="50"
-          type="text"
-          placeholder="Masalan: Ijtimoiy tarmoqlar, Banklar..."
-          class="w-full bg-tg-secondaryBg text-tg-text text-sm rounded-xl px-3 py-2.5 mb-4 border border-transparent focus:border-tg-button focus:outline-none"
-        />
-        <div class="flex gap-2">
-          <button @click="showAddCategory = false" class="flex-1 py-2.5 text-xs text-tg-hint rounded-xl font-medium">
-            Bekor qilish
-          </button>
-          <button
-            @click="createCategory"
-            :disabled="!newCategoryName"
-            class="flex-1 py-2.5 bg-tg-button text-tg-buttonText text-xs font-bold rounded-xl disabled:opacity-50"
-          >
-            Yaratish
-          </button>
-        </div>
+      <EmptyState
+        v-else-if="!accounts.length"
+        class="mt-3"
+        icon="🗝"
+        :title="search ? 'Hech narsa topilmadi' : 'Parollar yo\'q'"
+        :text="search ? 'Boshqa so\'z bilan qidirib ko\'ring.' : 'Birinchi parolingizni qo\'shing.'"
+        :action="search ? '' : '＋ Parol qo\'shish'"
+        @action="openSheet('account')"
+      />
+      <div v-else class="card mt-3 overflow-hidden">
+        <TransitionGroup name="list" tag="div" class="relative divided">
+          <div v-for="(a, i) in accounts" :key="a.id" :style="{ '--i': Math.min(i, 10) }" class="bg-card">
+            <div class="row-item px-4 cursor-pointer" @click="toggle(a.id)">
+              <div class="ic font-bold text-[15px]" :class="iconFor(a).bg ? '' : 'bg-acc/10 text-acc'" :style="iconFor(a).bg ? { background: iconFor(a).bg } : {}">
+                {{ iconFor(a).icon || iconFor(a).letter }}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="text-[14px] font-semibold truncate">{{ a.title }}</div>
+                <div class="text-xs text-hint mt-0.5 truncate font-mono tracking-wider">{{ revealed[a.id] || '••••••••••' }}</div>
+              </div>
+              <button type="button" class="btn-soft flex-shrink-0" @click.stop="copyPassword(a)">Nusxa</button>
+            </div>
+            <!-- Kengaytirilgan tafsilot -->
+            <div class="grid transition-[grid-template-rows] duration-300 ease-out" :class="expanded === a.id ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'">
+              <div class="overflow-hidden">
+                <div class="px-4 pb-3.5 space-y-2">
+                  <div v-if="a.login" class="flex items-center justify-between gap-2 bg-card2 rounded-xl px-3 py-2.5 text-[13px]">
+                    <span class="text-hint">👤</span>
+                    <span class="flex-1 truncate">{{ a.login }}</span>
+                    <button type="button" class="text-acc font-semibold text-xs" @click="copy(a.login, 'Login nusxalandi')">Nusxa</button>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 bg-card2 rounded-xl px-3 py-2.5 text-[13px]">
+                    <span class="text-hint">🔑</span>
+                    <span class="flex-1 truncate font-mono">{{ revealed[a.id] || '••••••••••' }}</span>
+                    <button type="button" class="text-acc font-semibold text-xs" @click="reveal(a)">{{ revealed[a.id] ? 'Yashirish' : 'Ko\'rsatish' }}</button>
+                  </div>
+                  <p v-if="a.note" class="text-xs text-hint px-1 whitespace-pre-line break-words">📝 {{ a.note }}</p>
+                  <div class="flex items-center justify-between pt-0.5">
+                    <span class="text-[11px] text-hint px-1">Yangilangan: {{ a.updated_at }}</span>
+                    <button type="button" class="btn-soft" @click="openSheet('account', { account: a })">✏️ Tahrirlash</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </TransitionGroup>
       </div>
-    </div>
+
+      <div class="sec-title">Xavfsizlik</div>
+      <div class="card px-4 divided">
+        <button type="button" class="row-item w-full text-left" @click="openSheet('pin', { mode: 'change' })">
+          <div class="ic bg-acc/10">🔄</div>
+          <div class="flex-1 text-[14px] font-medium">PIN-kodni o'zgartirish</div>
+          <span class="text-hint text-lg">›</span>
+        </button>
+        <button type="button" class="row-item w-full text-left" @click="openSheet('pin', { mode: 'newcode' })">
+          <div class="ic bg-warn/10">🔑</div>
+          <div class="flex-1 text-[14px] font-medium">Yangi tiklash kodi olish</div>
+          <span class="text-hint text-lg">›</span>
+        </button>
+        <button type="button" class="row-item w-full text-left" @click="openSheet('vaultCategories')">
+          <div class="ic bg-neg/10">🏷</div>
+          <div class="flex-1 text-[14px] font-medium">Kategoriyalarni boshqarish</div>
+          <span class="text-hint text-lg">›</span>
+        </button>
+      </div>
+
+      <button type="button" class="fixed z-30 right-4 bottom-[calc(80px+env(safe-area-inset-bottom))] w-14 h-14 rounded-[20px] bg-acc text-white text-3xl shadow-hero active:scale-90 transition flex items-center justify-center" aria-label="Yangi parol" @click="openSheet('account')">＋</button>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
-import { api, getVaultToken, setVaultToken } from '../services/api';
+import { ref, reactive, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { api, getVaultExpiresAt } from '../services/api';
+import { state, openSheet, lockVault, handleVaultError, toast, setVaultUnlocked, hasPin } from '../store';
 import { telegram } from '../services/telegram';
+import { serviceIcon, copyText } from '../utils/format';
+import Skeleton from '../components/ui/Skeleton.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
 
-const props = defineProps({
-  categories: Array
-});
-
-const emit = defineEmits(['request-pin', 'open-account-modal', 'edit-account', 'refresh-categories', 'notify']);
-
-const isUnlocked = ref(Boolean(getVaultToken()));
 const accounts = ref([]);
 const loading = ref(false);
-const searchQuery = ref('');
-const selectedCategoryId = ref(null);
-const revealedPasswords = ref({});
-
-const showAddCategory = ref(false);
-const newCategoryName = ref('');
-
-onMounted(() => {
-  if (isUnlocked.value) {
-    loadAccounts();
-  }
-});
-
-watch(isUnlocked, (unlocked) => {
-  if (unlocked) {
-    loadAccounts();
-  }
-});
-
-watch(selectedCategoryId, () => {
-  if (isUnlocked.value) loadAccounts();
-});
-
-// Qidiruv: har bir harf uchun so'rov yubormaslik (debounce)
-let searchTimer = null;
-watch(searchQuery, () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    if (isUnlocked.value) loadAccounts();
-  }, 350);
-});
-
-// Ochilgan parollar 30 soniyadan keyin avtomatik yashiriladi
-const REVEAL_MS = 30000;
+const search = ref('');
+const category = ref(null);
+const expanded = ref(null);
+const revealed = reactive({});
 const revealTimers = {};
+const REVEAL_MS = 30000;
 
-function hidePassword(accId) {
-  delete revealedPasswords.value[accId];
-  clearTimeout(revealTimers[accId]);
-  delete revealTimers[accId];
+const totalCount = computed(() => state.vaultCategories.reduce((s, c) => s + c.account_count, 0));
+
+function iconFor(a) {
+  return serviceIcon(a.title);
+}
+
+function unlock() {
+  openSheet('pin', { mode: hasPin() ? 'verify' : 'setup' });
+}
+
+async function load() {
+  if (!state.vaultUnlocked) return;
+  loading.value = true;
+  try {
+    const params = {};
+    if (category.value) params.category_id = category.value;
+    if (search.value.trim()) params.search = search.value.trim();
+    accounts.value = await api.getVaultAccounts(params);
+  } catch (e) {
+    handleVaultError(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function toggle(id) {
+  telegram.haptic.selection();
+  expanded.value = expanded.value === id ? null : id;
+}
+
+async function fetchPassword(a) {
+  if (revealed[a.id]) return revealed[a.id];
+  const res = await api.getVaultPassword(a.id);
+  return res.password;
+}
+
+async function reveal(a) {
+  if (revealed[a.id]) {
+    hide(a.id);
+    return;
+  }
+  try {
+    telegram.haptic.impact('light');
+    revealed[a.id] = await fetchPassword(a);
+    clearTimeout(revealTimers[a.id]);
+    // Ochilgan parol 30 soniyadan keyin avtomatik yashiriladi
+    revealTimers[a.id] = setTimeout(() => hide(a.id), REVEAL_MS);
+  } catch (e) {
+    handleVaultError(e);
+  }
+}
+
+function hide(id) {
+  delete revealed[id];
+  clearTimeout(revealTimers[id]);
+  delete revealTimers[id];
 }
 
 function clearRevealed() {
-  Object.keys(revealTimers).forEach((id) => clearTimeout(revealTimers[id]));
-  Object.keys(revealTimers).forEach((id) => delete revealTimers[id]);
-  revealedPasswords.value = {};
+  Object.keys(revealed).forEach(hide);
 }
+
+async function copy(text, msg) {
+  const ok = await copyText(text);
+  if (ok) {
+    telegram.haptic.notification('success');
+    toast(msg);
+  } else {
+    toast("Nusxalab bo'lmadi", { type: 'error' });
+  }
+}
+
+async function copyPassword(a) {
+  try {
+    await copy(await fetchPassword(a), 'Parol nusxalandi 🔑');
+  } catch (e) {
+    handleVaultError(e);
+  }
+}
+
+// ---- Avtomatik qulflanish taymeri ----
+const now = ref(Date.now());
+let ticker = null;
+const remaining = computed(() => {
+  const exp = getVaultExpiresAt();
+  if (!exp || !state.vaultUnlocked) return '';
+  const s = Math.max(0, Math.round((exp - now.value) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+});
+
+function tick() {
+  now.value = Date.now();
+  const exp = getVaultExpiresAt();
+  if (state.vaultUnlocked && exp && exp <= now.value) {
+    setVaultUnlocked(null);
+    toast('Seyf avtomatik qulflandi 🔒');
+  }
+}
+
+function startTicker() {
+  clearInterval(ticker);
+  ticker = setInterval(tick, 1000);
+}
+
+let searchTimer = null;
+watch(search, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(load, 300);
+});
+watch(category, load);
+watch(() => state.rev.vault, load);
+watch(
+  () => state.vaultUnlocked,
+  (u) => {
+    if (u) load();
+    else {
+      accounts.value = [];
+      expanded.value = null;
+      clearRevealed();
+    }
+  }
+);
 
 function onVisibility() {
   if (document.hidden) clearRevealed();
 }
 document.addEventListener('visibilitychange', onVisibility);
 
+load();
+startTicker();
+onActivated(startTicker);
+onDeactivated(() => {
+  clearInterval(ticker);
+  clearRevealed();
+});
 onBeforeUnmount(() => {
+  clearInterval(ticker);
   clearTimeout(searchTimer);
   clearRevealed();
   document.removeEventListener('visibilitychange', onVisibility);
-});
-
-// Sessiya tugagan (403) yoki PIN o'rnatilmagan (409) holatlar
-function handleError(err) {
-  if (err && (err.status === 403 || err.status === 409)) {
-    setVaultToken('');
-    isUnlocked.value = false;
-    clearRevealed();
-    accounts.value = [];
-    emit('request-pin');
-    return true;
-  }
-  emit('notify', (err && err.message) || 'Xatolik yuz berdi');
-  return false;
-}
-
-async function loadAccounts() {
-  loading.value = true;
-  try {
-    const params = {};
-    if (selectedCategoryId.value) params.category_id = selectedCategoryId.value;
-    if (searchQuery.value) params.search = searchQuery.value;
-    accounts.value = await api.getVaultAccounts(params);
-  } catch (err) {
-    handleError(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-const filteredAccounts = computed(() => accounts.value);
-
-async function togglePassword(accId) {
-  if (revealedPasswords.value[accId]) {
-    hidePassword(accId);
-    telegram.haptic.selection();
-    return;
-  }
-
-  try {
-    telegram.haptic.impact('light');
-    const res = await api.getVaultPassword(accId);
-    revealedPasswords.value[accId] = res.password;
-    clearTimeout(revealTimers[accId]);
-    revealTimers[accId] = setTimeout(() => hidePassword(accId), REVEAL_MS);
-  } catch (err) {
-    handleError(err);
-  }
-}
-
-async function copyPassword(accId) {
-  try {
-    let pwd = revealedPasswords.value[accId];
-    if (!pwd) {
-      const res = await api.getVaultPassword(accId);
-      pwd = res.password;
-    }
-    await copyText(pwd, 'Parol nusxalandi!');
-  } catch (err) {
-    handleError(err);
-  }
-}
-
-function fallbackCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch (e) {
-    ok = false;
-  }
-  document.body.removeChild(ta);
-  return ok;
-}
-
-async function copyText(text, message) {
-  let ok = false;
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    }
-  } catch (e) {
-    ok = false;
-  }
-  if (!ok) ok = fallbackCopy(text);
-
-  if (ok) {
-    telegram.haptic.notification('success');
-    emit('notify', message);
-  } else {
-    telegram.haptic.notification('error');
-    emit('notify', 'Nusxalab bo\'lmadi');
-  }
-}
-
-async function lockVault() {
-  try {
-    await api.lockVault();
-  } catch (e) {
-    // Server bilan bog'lanib bo'lmasa ham lokal qulflaymiz
-  }
-  setVaultToken('');
-  isUnlocked.value = false;
-  accounts.value = [];
-  clearRevealed();
-  telegram.haptic.notification('warning');
-}
-
-async function createCategory() {
-  if (!newCategoryName.value) return;
-  try {
-    await api.createVaultCategory(newCategoryName.value.trim());
-    showAddCategory.value = false;
-    newCategoryName.value = '';
-    emit('refresh-categories');
-    telegram.haptic.notification('success');
-  } catch (err) {
-    handleError(err);
-  }
-}
-
-function setUnlocked(val) {
-  isUnlocked.value = val;
-  if (!val) {
-    accounts.value = [];
-    clearRevealed();
-  }
-}
-
-defineExpose({
-  setUnlocked,
-  loadAccounts
 });
 </script>

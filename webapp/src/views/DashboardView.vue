@@ -1,184 +1,180 @@
 <template>
-  <div class="space-y-4 pb-20">
-    <!-- User Header -->
-    <div class="flex items-center justify-between pt-2">
-      <div>
-        <p class="text-xs text-tg-hint">Salom, xush kelibsiz 👋</p>
-        <h2 class="text-xl font-bold text-tg-text">
-          {{ data?.user?.username ? `@${data.user.username}` : 'Foydalanuvchi' }}
-        </h2>
+  <div>
+    <!-- Salomlashish -->
+    <div class="flex items-center justify-between pt-1">
+      <div class="min-w-0">
+        <h2 class="text-[23px] font-extrabold tracking-tight truncate">Salom, {{ firstName }} 👋</h2>
+        <p class="text-[13px] text-hint mt-0.5">{{ today }}</p>
       </div>
-      <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-sm">
-        🤖
-      </div>
-    </div>
-
-    <!-- Balance Hero Card -->
-    <div class="p-6 rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white shadow-xl shadow-blue-500/15">
-      <div class="flex items-center justify-between mb-1 opacity-80">
-        <span class="text-xs font-medium">Umumiy Balans</span>
-        <span class="text-xs">💳 {{ data?.finance?.wallets?.length || 0 }} ta hamyon</span>
-      </div>
-      <div class="text-3xl font-extrabold tracking-tight mb-5">
-        {{ formatMoney(data?.finance?.total_balance) }}
-      </div>
-
-      <!-- Quick Action Buttons -->
-      <div class="grid grid-cols-3 gap-2">
-        <button
-          @click="$emit('open-tx', 'income')"
-          class="py-2.5 px-3 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all"
-        >
-          <span>🟢</span> Kirim
-        </button>
-        <button
-          @click="$emit('open-tx', 'expense')"
-          class="py-2.5 px-3 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all"
-        >
-          <span>🔴</span> Chiqim
-        </button>
-        <button
-          @click="$emit('open-reminder')"
-          class="py-2.5 px-3 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all"
-        >
-          <span>🔔</span> Eslatma
-        </button>
+      <div class="w-11 h-11 rounded-full overflow-hidden bg-card shadow-soft flex items-center justify-center flex-shrink-0 font-bold text-acc">
+        <img v-if="photoUrl" :src="photoUrl" alt="" class="w-full h-full object-cover" />
+        <span v-else>{{ initial }}</span>
       </div>
     </div>
 
-    <!-- Monthly In/Out Overview -->
-    <div class="grid grid-cols-2 gap-3">
-      <div class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800">
-        <p class="text-[11px] text-tg-hint font-medium mb-1">Shu oy daromad</p>
-        <p class="text-base font-bold text-green-500">
-          +{{ formatMoney(data?.finance?.month_income) }}
-        </p>
-      </div>
-      <div class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800">
-        <p class="text-[11px] text-tg-hint font-medium mb-1">Shu oy xarajat</p>
-        <p class="text-base font-bold text-red-500">
-          -{{ formatMoney(data?.finance?.month_expense) }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Live CBU Currency Ticker -->
-    <div class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800">
-      <div class="flex items-center justify-between mb-3">
-        <h4 class="text-xs font-bold text-tg-text uppercase tracking-wider flex items-center gap-1.5">
-          <span>💱</span> CBU Valyuta Kurslari
-        </h4>
-        <button @click="$emit('switch-tab', 'currency')" class="text-xs text-tg-link hover:underline font-medium">
-          Kalkulyator ➔
-        </button>
-      </div>
-      <div class="grid grid-cols-3 gap-2">
-        <div
-          v-for="rate in data?.top_currency_rates"
-          :key="rate.ccy"
-          class="p-2.5 rounded-xl bg-tg-bg text-center border border-gray-100 dark:border-gray-800"
-        >
-          <div class="text-xs font-semibold mb-0.5">{{ rate.flag }} {{ rate.ccy }}</div>
-          <div class="text-sm font-bold">{{ (rate.rate).toLocaleString() }}</div>
-          <div
-            class="text-[10px] font-semibold"
-            :class="rate.diff >= 0 ? 'text-green-500' : 'text-red-500'"
-          >
-            {{ rate.diff >= 0 ? `+${rate.diff}` : rate.diff }}
-          </div>
+    <template v-if="d">
+      <!-- Balans kartasi -->
+      <div class="relative mt-4 rounded-[26px] p-5 text-white overflow-hidden shadow-hero bg-[linear-gradient(135deg,#4f46e5_0%,#3b82f6_55%,#06b6d4_100%)] animate-pop">
+        <div class="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10"></div>
+        <div class="absolute right-16 -bottom-14 w-32 h-32 rounded-full bg-white/[.07]"></div>
+        <div class="relative flex items-center justify-between text-xs opacity-90">
+          <span>Umumiy balans</span>
+          <button type="button" class="px-2 py-1 rounded-lg bg-white/15 active:scale-95" @click="hidden = !hidden">{{ hidden ? '👁 Ko\'rsatish' : '🙈 Yashirish' }}</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Today's Reminders -->
-    <div class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800">
-      <div class="flex items-center justify-between mb-3">
-        <h4 class="text-xs font-bold text-tg-text uppercase tracking-wider flex items-center gap-1.5">
-          <span>📝</span> Bugungi Eslatmalar ({{ data?.today_reminders?.length || 0 }})
-        </h4>
-        <button @click="$emit('switch-tab', 'reminders')" class="text-xs text-tg-link hover:underline font-medium">
-          Barchasi ➔
-        </button>
-      </div>
-
-      <div v-if="!data?.today_reminders?.length" class="text-center py-4 text-xs text-tg-hint">
-        Bugun uchun faol eslatmalar yo'q 🎉
-      </div>
-      <div v-else class="space-y-2">
-        <div
-          v-for="rem in data.today_reminders"
-          :key="rem.id"
-          class="p-3 rounded-xl bg-tg-bg flex items-center justify-between border border-gray-100 dark:border-gray-800"
-        >
-          <div class="truncate mr-2">
-            <p class="text-xs font-bold text-tg-text truncate">
-              {{ rem.text || (rem.media_type === 'voice' ? '🎙 Ovozli eslatma' : rem.media_type === 'photo' ? '📷 Rasm eslatma' : 'Eslatma') }}
-            </p>
-            <p class="text-[10px] text-tg-hint">{{ rem.remind_at_formatted }}</p>
-          </div>
-          <button
-            @click="$emit('complete-reminder', rem.id)"
-            class="px-2.5 py-1 text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded-lg font-bold whitespace-nowrap active:scale-95"
-          >
-            ✓ Bajarildi
+        <div class="relative text-[32px] font-extrabold tracking-tight mt-1 tabular-nums">
+          <template v-if="hidden">••• ••• so'm</template>
+          <template v-else><AnimatedNumber :value="d.finance.total_balance" /> so'm</template>
+        </div>
+        <div class="relative grid grid-cols-2 gap-2 mt-4 text-xs">
+          <button type="button" class="text-left rounded-2xl bg-white/[.16] px-3 py-2.5 active:scale-[.97] transition" @click="$emit('switch-tab', 'finance')">
+            ↓ Kirim (oy)
+            <b class="block text-[15px] mt-0.5 tabular-nums">+{{ hidden ? '•••' : money(d.finance.month_income) }}</b>
+          </button>
+          <button type="button" class="text-left rounded-2xl bg-white/[.16] px-3 py-2.5 active:scale-[.97] transition" @click="$emit('switch-tab', 'finance')">
+            ↑ Chiqim (oy)
+            <b class="block text-[15px] mt-0.5 tabular-nums">−{{ hidden ? '•••' : money(d.finance.month_expense) }}</b>
           </button>
         </div>
       </div>
-    </div>
 
-    <!-- Recent Transactions -->
-    <div class="p-4 rounded-2xl bg-tg-secondaryBg border border-gray-100 dark:border-gray-800">
-      <div class="flex items-center justify-between mb-3">
-        <h4 class="text-xs font-bold text-tg-text uppercase tracking-wider flex items-center gap-1.5">
-          <span>📜</span> So'nggi Amallar
-        </h4>
-        <button @click="$emit('switch-tab', 'finance')" class="text-xs text-tg-link hover:underline font-medium">
-          Tarix ➔
+      <!-- Tez amallar -->
+      <div class="grid grid-cols-4 gap-2.5 mt-4">
+        <button v-for="(a, i) in quickActions" :key="a.label" type="button" class="card py-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold active:scale-95 transition animate-pop" :style="{ animationDelay: `${80 + i * 50}ms` }" @click="a.run">
+          <span class="w-10 h-10 rounded-[13px] flex items-center justify-center text-lg" :class="a.bg">{{ a.icon }}</span>
+          {{ a.label }}
         </button>
       </div>
 
-      <div v-if="!data?.recent_transactions?.length" class="text-center py-4 text-xs text-tg-hint">
-        Hozircha tranzaksiyalar mavjud emas
+      <!-- Bugungi eslatmalar -->
+      <div class="sec-title">
+        Bugungi eslatmalar
+        <button type="button" class="sec-link" @click="$emit('switch-tab', 'reminders')">Hammasi</button>
       </div>
-      <div v-else class="space-y-2">
-        <div
-          v-for="tx in data.recent_transactions"
-          :key="tx.id"
-          @click="$emit('edit-tx', tx)"
-          class="p-3 rounded-xl bg-tg-bg flex items-center justify-between border border-gray-100 dark:border-gray-800 active:scale-[0.99] transition-all cursor-pointer"
-        >
-          <div class="flex items-center gap-3 truncate">
-            <div
-              class="w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0"
-              :class="tx.type === 'income' ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'"
-            >
-              {{ tx.type === 'income' ? '↓' : '↑' }}
+      <div v-if="!d.today_reminders.length" class="card px-4 py-5 text-center text-[13px] text-hint">Bugun uchun eslatma yo'q 🎉</div>
+      <div v-else class="card px-4 divided">
+        <TransitionGroup name="list">
+          <div v-for="(r, i) in d.today_reminders" :key="r.id" class="row-item" :style="{ '--i': i }">
+            <div class="ic bg-warn/10">{{ r.has_photo ? '📷' : '⏰' }}</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-[14px] font-semibold truncate">{{ reminderTitle(r) }}</div>
+              <div class="text-xs text-hint mt-0.5">{{ hhmm(r.remind_at) }}<span v-if="r.repeat_type !== 'none'"> · {{ REPEAT_LABELS[r.repeat_type] }}</span></div>
             </div>
-            <div class="truncate">
-              <p class="text-xs font-bold text-tg-text truncate">{{ tx.category }}</p>
-              <p class="text-[10px] text-tg-hint truncate">{{ tx.wallet_name }} • {{ tx.created_at_formatted }}</p>
-            </div>
+            <button type="button" class="w-7 h-7 rounded-full border-2 border-line flex-shrink-0 active:scale-90 transition hover:border-pos" aria-label="Bajarildi" @click="complete(r)"></button>
           </div>
-          <div
-            class="text-xs font-extrabold whitespace-nowrap ml-2"
-            :class="tx.type === 'income' ? 'text-green-500' : 'text-red-500'"
-          >
-            {{ tx.type === 'income' ? '+' : '-' }}{{ formatMoney(tx.amount) }}
-          </div>
-        </div>
+        </TransitionGroup>
       </div>
-    </div>
+
+      <!-- Valyuta kurslari -->
+      <div class="sec-title">
+        Valyuta kurslari
+        <button type="button" class="sec-link" @click="$emit('switch-tab', 'currency')">Kalkulyator</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button v-for="r in d.top_currency_rates" :key="r.ccy" type="button" class="card p-3 text-left active:scale-95 transition" @click="$emit('switch-tab', 'currency')">
+          <div class="text-xs text-hint">{{ r.flag }} {{ r.ccy }}</div>
+          <div class="text-[15px] font-bold mt-0.5 tabular-nums">{{ rateText(r.rate) }}</div>
+          <div class="text-[11px] font-semibold mt-0.5" :class="r.diff >= 0 ? 'text-pos' : 'text-neg'">{{ r.diff >= 0 ? '▲' : '▼' }} {{ pct(r) }}%</div>
+        </button>
+      </div>
+
+      <!-- So'nggi amallar -->
+      <div class="sec-title">
+        So'nggi amallar
+        <button type="button" class="sec-link" @click="$emit('switch-tab', 'finance')">Hammasi</button>
+      </div>
+      <div v-if="!d.recent_transactions.length" class="card px-4 py-5 text-center text-[13px] text-hint">Hozircha amallar yo'q</div>
+      <div v-else class="card px-4 divided">
+        <button v-for="tx in d.recent_transactions.slice(0, 5)" :key="tx.id" type="button" class="row-item w-full text-left active:opacity-70" @click="openSheet('tx', { tx })">
+          <div class="ic" :class="tx.type === 'income' ? 'bg-pos/10' : 'bg-acc/10'">{{ catIcon(tx.category, tx.type) }}</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[14px] font-semibold truncate">{{ tx.category }}</div>
+            <div class="text-xs text-hint mt-0.5 truncate">{{ tx.note || tx.wallet_name }} · {{ tx.created_at_formatted }}</div>
+          </div>
+          <div class="text-[14px] font-bold tabular-nums" :class="tx.type === 'income' ? 'text-pos' : 'text-neg'">{{ tx.type === 'income' ? '+' : '−' }}{{ money(tx.amount) }}</div>
+        </button>
+      </div>
+    </template>
+
+    <!-- Birinchi yuklanish: skelet -->
+    <template v-else>
+      <Skeleton class="h-[168px] mt-4" rounded="rounded-[26px]" />
+      <div class="grid grid-cols-4 gap-2.5 mt-4">
+        <Skeleton v-for="i in 4" :key="i" class="h-[78px]" rounded="rounded-[20px]" />
+      </div>
+      <Skeleton class="h-5 w-40 mt-6" rounded="rounded-lg" />
+      <Skeleton class="h-[128px] mt-3" rounded="rounded-[20px]" />
+      <Skeleton class="h-5 w-32 mt-6" rounded="rounded-lg" />
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <Skeleton v-for="i in 3" :key="i" class="h-[76px]" rounded="rounded-[20px]" />
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-defineProps({
-  data: Object
+import { computed, ref, watch } from 'vue';
+import { state, openSheet, remindersChanged, toastError, toast } from '../store';
+import { api, getVaultToken } from '../services/api';
+import { telegram } from '../services/telegram';
+import { money, todayLabel, hhmm, catIcon, reminderTitle, REPEAT_LABELS } from '../utils/format';
+import AnimatedNumber from '../components/ui/AnimatedNumber.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+
+const emit = defineEmits(['switch-tab']);
+
+const d = computed(() => state.dashboard);
+const user = telegram.getUser();
+const firstName = user.first_name || user.username || 'do\'stim';
+const initial = (firstName[0] || '?').toUpperCase();
+const photoUrl = user.photo_url || '';
+const today = todayLabel();
+
+// Balansni yashirish (yonidagilar ko'rmasligi uchun) — qurilmada eslab qolinadi
+const hidden = ref(localStorage.getItem('hide_balance') === '1');
+watch(hidden, (v) => {
+  telegram.haptic.selection();
+  try {
+    localStorage.setItem('hide_balance', v ? '1' : '0');
+  } catch (e) {}
 });
 
-defineEmits(['switch-tab', 'open-tx', 'edit-tx', 'open-reminder', 'complete-reminder']);
+const quickActions = [
+  { label: 'Kirim', icon: '➕', bg: 'bg-pos/10', run: () => openSheet('tx', { type: 'income' }) },
+  { label: 'Chiqim', icon: '➖', bg: 'bg-neg/10', run: () => openSheet('tx', { type: 'expense' }) },
+  { label: 'Eslatma', icon: '⏰', bg: 'bg-warn/10', run: () => openSheet('reminder') },
+  {
+    label: 'Parol',
+    icon: '🔐',
+    bg: 'bg-acc/10',
+    run: () => {
+      emit('switch-tab', 'vault');
+      if (getVaultToken()) openSheet('account');
+    }
+  }
+];
 
-function formatMoney(amount) {
-  return `${(amount || 0).toLocaleString('ru-RU')} so'm`;
+function rateText(v) {
+  return v >= 1000 ? money(v) : Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
+function pct(r) {
+  const prev = r.rate - r.diff;
+  if (!prev) return '0.00';
+  return Math.abs((r.diff / prev) * 100).toFixed(2);
+}
+
+async function complete(r) {
+  telegram.haptic.notification('success');
+  const list = state.dashboard.today_reminders;
+  const idx = list.indexOf(r);
+  list.splice(idx, 1);
+  try {
+    await api.updateReminderStatus(r.id, 'completed');
+    toast('Bajarildi ✓');
+    remindersChanged();
+  } catch (e) {
+    list.splice(idx, 0, r);
+    toastError(e);
+  }
 }
 </script>
